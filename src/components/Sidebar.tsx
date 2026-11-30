@@ -102,7 +102,7 @@ export default function Sidebar({ isMobileMenuOpen, setIsMobileMenuOpen }: {
     requestsGroup,
     { name: 'Araç Talep Yığını', href: '/dashboard/yigin', icon: ArchiveBoxIcon, roles: [UserRole.ADMIN, UserRole.SUPERVISOR,] },
     { name: 'Teknik Talepler', href: '/dashboard/teknikyigin', icon: CpuChipIcon, roles: [UserRole.ADMIN, UserRole.TECHAMIR] },
-    { name: 'Dökümanlar', href: '/dashboard/dokumanlar', icon: ClipboardDocumentCheckIcon, roles: [UserRole.ADMIN] },
+    { name: 'Dökümanlar', href: '/dashboard/dokumanlar', icon: ClipboardDocumentCheckIcon, roles: [UserRole.ADMIN, UserRole.SUPERVISOR, UserRole.TECHNICAL, UserRole.TECHAMIR, UserRole.AKADEMI, UserRole.KANIT_SORUMLU, UserRole.RAPORTOR, UserRole.MALI_ISLER, UserRole.OGRENCI_ISLERI, UserRole.AMIR, UserRole.USER] },
     { name: 'Görev Panosu', href: '/dashboard/todo', icon: ViewColumnsIcon, roles: [UserRole.USER, UserRole.DRIVER, UserRole.ADMIN, UserRole.TECHNICAL, UserRole.AMIR, UserRole.SUPERVISOR, UserRole.TECHAMIR, UserRole.AKADEMI, UserRole.KANIT_SORUMLU, UserRole.RAPORTOR, UserRole.MALI_ISLER] },
     formsGroup,
     { name: 'Duyurular', href: '/dashboard/duyurular', icon: DocumentTextIcon, roles: [UserRole.USER, UserRole.DRIVER, UserRole.ADMIN, UserRole.AMIR, UserRole.TECHNICAL, UserRole.TECHAMIR, UserRole.AKADEMI, UserRole.MALI_ISLER, UserRole.OGRENCI_ISLERI] },

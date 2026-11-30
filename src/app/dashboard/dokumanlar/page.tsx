@@ -7,7 +7,6 @@ import {
   CloudArrowUpIcon,
   ShieldCheckIcon,
   UserPlusIcon,
-  SparklesIcon,
   UserGroupIcon,
   ArrowPathIcon,
   DocumentTextIcon
@@ -23,6 +22,8 @@ import EvidenceTable, { IEvidence } from '@/src/components/dokumanlar/EvidenceTa
 import ReviewPanel from '@/src/components/dokumanlar/ReviewPanel';
 import UserRoleManagement from '@/src/components/dokumanlar/UserRoleManagement';
 
+type TabKey = 'sessions' | 'evidence' | 'review' | 'admin';
+
 export default function KanitlarPage() {
   const [currentUser, setCurrentUser] = useState<IUser | null>(null);
   const [allUsers, setAllUsers] = useState<IUser[]>([]);
@@ -31,9 +32,9 @@ export default function KanitlarPage() {
   const [evidences, setEvidences] = useState<IEvidence[]>([]);
 
   const [loading, setLoading] = useState<boolean>(true);
-  const [activeTab, setActiveTab] = useState<'sessions' | 'evidence' | 'review' | 'admin'>('sessions');
+  const [activeTab, setActiveTab] = useState<TabKey>('sessions');
 
-  // Completed Form State for Sequential Stepper (Unlocks Step 2 & 3 after Step 1)
+  // Adım 1 (talep formu) tamamlanınca sonraki adımlar açılır
   const [completedForm, setCompletedForm] = useState<ICompletedFormInfo | null>(null);
 
   // Modals
@@ -102,6 +103,26 @@ export default function KanitlarPage() {
     setIsAssignModalOpen(true);
   };
 
+  const isAdmin = currentUser?.role === 'admin';
+
+  const handleDeleteSession = async (session: IEvidenceSession) => {
+    if (!window.confirm(`"${session.title}" oturumu silinecek. Oturuma yüklenen tüm belgeler ve talep formları da kalıcı olarak silinir. Bu işlem geri alınamaz. Devam edilsin mi?`)) return;
+    try {
+      await axios.delete(`/api/evidence/sessions/${session._id}`);
+      const remaining = sessions.filter((x) => x._id !== session._id);
+      setSessions(remaining);
+      if (selectedSession?._id === session._id) {
+        setSelectedSession(remaining[0] || null);
+        setEvidences([]);
+        setCompletedForm(null);
+        if (remaining[0]) fetchEvidences(remaining[0]._id);
+      }
+    } catch (err: unknown) {
+      const msg = axios.isAxiosError(err) ? err.response?.data?.msg : undefined;
+      alert(msg || 'Oturum silinemedi');
+    }
+  };
+
   const isSorumluOrAdmin =
     currentUser?.role === 'admin' ||
     currentUser?.role === 'kanit_sorumlu' ||
@@ -114,118 +135,93 @@ export default function KanitlarPage() {
 
   const canReview = isSorumluOrAdmin || isRaportor;
 
+  const tabs: { key: TabKey; label: string; icon: React.ElementType; count?: number }[] = [
+    { key: 'sessions', label: 'Veri Oturumları', icon: UserGroupIcon, count: sessions.length },
+    { key: 'evidence', label: 'Doküman Yükle', icon: CloudArrowUpIcon },
+    ...(canReview ? [{ key: 'review' as const, label: 'Raportör İnceleme', icon: ShieldCheckIcon }] : []),
+    ...(isSorumluOrAdmin ? [{ key: 'admin' as const, label: 'Yetki Yönetimi', icon: UserPlusIcon }] : []),
+  ];
+
   return (
-    <div className="p-4 md:p-8 space-y-8 max-w-7xl mx-auto">
-      {/* Sleek Header Banner */}
-      <div className="relative overflow-hidden bg-linear-to-r from-primary/10 via-base-100 to-secondary/15 p-6 md:p-8 rounded-3xl shadow-sm border border-base-200/80 backdrop-blur-md flex flex-col md:flex-row md:items-center justify-between gap-6 transition-all duration-300 hover:shadow-md">
-        <div className="space-y-2 relative z-10">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-extrabold uppercase tracking-wider border border-primary/20 shadow-xs">
-            <SparklesIcon className="h-4 w-4 text-primary animate-spin-slow" />
-            Döküman
-          </div>
-          <h1 className="text-2xl md:text-3xl font-black tracking-tight text-base-content">
-            Döküman Talep ve Yükleme Sistemi
-          </h1>
-          <p className="text-xs md:text-sm text-base-content/70 max-w-2xl leading-relaxed">
-            Veri girme oturumlarını başlatın, dijital doküman talep formlarını doldurun ve dökümanlarınızı güvenle yükleyin.
+    <div className="p-4 md:p-8 space-y-6 max-w-6xl mx-auto">
+      {/* Başlık */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <nav className="mb-2 text-xs text-base-content/50" aria-label="Konum">
+            Dökümanlar <span className="mx-1">/</span>
+            <span className="text-base-content/70">{tabs.find((t) => t.key === activeTab)?.label}</span>
+          </nav>
+          <h1 className="text-2xl font-semibold tracking-tight text-base-content">Döküman Talep ve Yükleme</h1>
+          <p className="mt-1 text-sm text-base-content/60">
+            Veri oturumlarını yönetin, doküman talep formunu doldurun ve dosyalarınızı raportöre gönderin.
           </p>
         </div>
 
         {isSorumluOrAdmin && (
           <button
             onClick={() => setIsNewSessionModalOpen(true)}
-            className="group relative inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl bg-linear-to-r from-primary to-blue-600 hover:from-primary/95 hover:to-blue-700 text-white font-bold text-sm shadow-xl shadow-primary/25 hover:shadow-primary/40 hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200 shrink-0 cursor-pointer overflow-hidden"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-content shadow-md shadow-primary/25 transition hover:brightness-95"
           >
-            <FolderPlusIcon className="h-5 w-5 group-hover:scale-110 transition-transform" />
-            <span>Yeni Veri Oturumu Aç</span>
+            <FolderPlusIcon className="h-5 w-5" />
+            Yeni Oturum
           </button>
         )}
       </div>
 
-      {/* Modern Navigation Tabs */}
-      <div className="flex flex-wrap gap-2 p-2 bg-base-200/60 rounded-2xl border border-base-200/80 backdrop-blur-md">
-        <button
-          onClick={() => setActiveTab('sessions')}
-          className={`group flex items-center gap-2.5 rounded-xl px-5 py-3 font-bold text-xs md:text-sm transition-all duration-300 cursor-pointer ${
-            activeTab === 'sessions'
-              ? 'bg-primary text-primary-content shadow-lg shadow-primary/30 scale-[1.01]'
-              : 'text-base-content/70 hover:bg-base-100 hover:text-base-content'
-          }`}
-        >
-          <UserGroupIcon className="h-5 w-5 group-hover:scale-110 transition-transform" />
-          <span>Veri Oturumları</span>
-          <span className={`px-2 py-0.5 rounded-full text-[11px] font-black transition-all ${
-            activeTab === 'sessions' ? 'bg-primary-content/20 text-primary-content' : 'bg-base-300 text-base-content/70'
-          }`}>
-            {sessions.length}
-          </span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('evidence')}
-          className={`group flex items-center gap-2.5 rounded-xl px-5 py-3 font-bold text-xs md:text-sm transition-all duration-300 cursor-pointer ${
-            activeTab === 'evidence'
-              ? 'bg-primary text-primary-content shadow-lg shadow-primary/30 scale-[1.01]'
-              : 'text-base-content/70 hover:bg-base-100 hover:text-base-content'
-          }`}
-        >
-          <CloudArrowUpIcon className="h-5 w-5 group-hover:scale-110 transition-transform" />
-          <span>Döküman Yükle & Doküman Formu</span>
-          {selectedSession && (
-            <span className="hidden sm:inline text-xs font-medium opacity-80 max-w-[140px] truncate">
-              ({selectedSession.title})
-            </span>
-          )}
-        </button>
-
-        {canReview && (
-          <button
-            onClick={() => setActiveTab('review')}
-            className={`group flex items-center gap-2.5 rounded-xl px-5 py-3 font-bold text-xs md:text-sm transition-all duration-300 cursor-pointer ${
-              activeTab === 'review'
-                ? 'bg-primary text-primary-content shadow-lg shadow-primary/30 scale-[1.01]'
-                : 'text-base-content/70 hover:bg-base-100 hover:text-base-content'
-            }`}
-          >
-            <ShieldCheckIcon className="h-5 w-5 group-hover:scale-110 transition-transform" />
-            <span>Raportör İnceleme Paneli</span>
-          </button>
-        )}
-
-        {isSorumluOrAdmin && (
-          <button
-            onClick={() => setActiveTab('admin')}
-            className={`group flex items-center gap-2.5 rounded-xl px-5 py-3 font-bold text-xs md:text-sm transition-all duration-300 cursor-pointer ${
-              activeTab === 'admin'
-                ? 'bg-primary text-primary-content shadow-lg shadow-primary/30 scale-[1.01]'
-                : 'text-base-content/70 hover:bg-base-100 hover:text-base-content'
-            }`}
-          >
-            <UserPlusIcon className="h-5 w-5 group-hover:scale-110 transition-transform" />
-            <span>Yetki Yönetimi</span>
-          </button>
-        )}
+      {/* Sekmeler */}
+      <div className="border-b border-base-200">
+        <div className="-mb-px flex gap-1 overflow-x-auto">
+          {tabs.map((t) => {
+            const active = activeTab === t.key;
+            return (
+              <button
+                key={t.key}
+                onClick={() => setActiveTab(t.key)}
+                className={`flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-sm font-medium transition ${
+                  active
+                    ? 'border-primary text-primary'
+                    : 'border-transparent text-base-content/60 hover:border-base-300 hover:text-base-content'
+                }`}
+              >
+                <t.icon className="h-5 w-5" />
+                {t.label}
+                {t.count !== undefined && (
+                  <span className={`rounded-full px-2 py-0.5 text-xs ${active ? 'bg-primary/10 text-primary' : 'bg-base-200 text-base-content/60'}`}>
+                    {t.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Loading State */}
+      {/* Yükleniyor */}
       {loading && (
-        <div className="flex flex-col items-center justify-center p-16 space-y-4">
-          <span className="loading loading-spinner loading-lg text-primary"></span>
-          <p className="text-xs font-semibold text-base-content/60 animate-pulse">Veriler ve oturumlar yükleniyor...</p>
+        <div className="flex flex-col items-center justify-center gap-3 py-20">
+          <span className="loading loading-spinner loading-md text-primary" />
+          <p className="text-sm text-base-content/60">Oturumlar yükleniyor...</p>
         </div>
       )}
 
-      {/* TAB 1: SESSIONS LIST */}
+      {/* SEKME 1: OTURUMLAR */}
       {!loading && activeTab === 'sessions' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
           {sessions.length === 0 ? (
-            <div className="col-span-full p-16 text-center bg-base-100/60 rounded-3xl border-2 border-dashed border-base-300 space-y-4">
-              <DocumentTextIcon className="h-16 w-16 text-base-content/30 mx-auto" />
-              <p className="font-bold text-base-content/70 text-lg">Henüz açık bir veri girme oturumu bulunmuyor.</p>
+            <div className="col-span-full flex flex-col items-center gap-3 rounded-2xl border border-dashed border-base-300 bg-base-100 px-6 py-16 text-center">
+              <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <DocumentTextIcon className="h-6 w-6" />
+              </span>
+              <p className="font-medium text-base-content">Henüz açık bir veri oturumu yok</p>
+              <p className="max-w-sm text-sm text-base-content/60">
+                {isSorumluOrAdmin
+                  ? 'İlk oturumu oluşturarak doküman toplamaya başlayabilirsiniz.'
+                  : 'Size atanmış bir oturum olduğunda burada görünecek.'}
+              </p>
               {isSorumluOrAdmin && (
                 <button
                   onClick={() => setIsNewSessionModalOpen(true)}
-                  className="btn btn-primary btn-md gap-2 rounded-xl shadow-lg shadow-primary/20 hover:scale-105 transition-all"
+                  className="mt-1 inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-content shadow-md shadow-primary/25 transition hover:brightness-95"
                 >
                   <FolderPlusIcon className="h-5 w-5" />
                   İlk Oturumu Oluştur
@@ -246,72 +242,83 @@ export default function KanitlarPage() {
                   setActiveTab('evidence');
                 }}
                 onOpenAssignModal={handleOpenAssignModal}
+                isAdmin={isAdmin}
+                onDelete={handleDeleteSession}
               />
             ))
           )}
         </div>
       )}
 
-      {/* TAB 2: EVIDENCE & SEQUENTIAL 3-STEP WORKFLOW */}
+      {/* SEKME 2: ADIM ADIM YÜKLEME */}
       {!loading && activeTab === 'evidence' && (
-        <div className="space-y-8">
-          {/* Active Session Picker Banner */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 bg-base-100 p-4 rounded-2xl border border-base-200 shadow-xs">
-            <div className="flex items-center gap-2 shrink-0">
-              <SparklesIcon className="h-5 w-5 text-primary" />
-              <span className="font-black text-sm text-base-content">Seçili Oturum:</span>
+        <div className="space-y-6">
+          {sessions.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-base-300 bg-base-100 px-6 py-14 text-center text-sm text-base-content/60">
+              Doküman yüklemek için önce bir veri oturumu gerekir.
             </div>
-            <select
-              className="select select-bordered select-sm flex-1 w-full font-bold text-xs md:text-sm rounded-xl focus:ring-2 focus:ring-primary/20 transition-all"
-              value={selectedSession?._id || ''}
-              onChange={(e) => {
-                const s = sessions.find((item) => item._id === e.target.value);
-                if (s) {
-                  setSelectedSession(s);
-                  fetchEvidences(s._id);
-                }
-              }}
-            >
-              {sessions.map((s) => (
-                <option key={s._id} value={s._id}>
-                  {s.title} (Oluşturan: {s.createdBy?.name})
-                </option>
-              ))}
-            </select>
-            <button
-              onClick={() => selectedSession && fetchEvidences(selectedSession._id)}
-              className="btn btn-ghost btn-sm btn-square rounded-xl hover:bg-base-200 hover:rotate-180 transition-transform duration-500"
-              title="Yenile"
-            >
-              <ArrowPathIcon className="h-4 w-4" />
-            </button>
-          </div>
+          ) : (
+            <>
+              {/* Oturum seçici */}
+              <div className="flex flex-col gap-3 rounded-2xl border border-base-200 bg-base-100 p-4 shadow-sm sm:flex-row sm:items-center">
+                <label htmlFor="session-picker" className="shrink-0 text-sm font-medium text-base-content">
+                  Oturum
+                </label>
+                <select
+                  id="session-picker"
+                  className="w-full flex-1 rounded-xl border border-base-300 bg-base-100 px-3.5 py-2.5 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  value={selectedSession?._id || ''}
+                  onChange={(e) => {
+                    const s = sessions.find((item) => item._id === e.target.value);
+                    if (s) {
+                      setSelectedSession(s);
+                      fetchEvidences(s._id);
+                    }
+                  }}
+                >
+                  {sessions.map((s) => (
+                    <option key={s._id} value={s._id}>
+                      {s.title} (Oluşturan: {s.createdBy?.name})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  onClick={() => selectedSession && fetchEvidences(selectedSession._id)}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-base-300 px-3.5 py-2.5 text-sm text-base-content/70 transition hover:bg-base-200"
+                  title="Listeyi yenile"
+                >
+                  <ArrowPathIcon className="h-4 w-4" />
+                  Yenile
+                </button>
+              </div>
 
-          {selectedSession && (
-            <div className="space-y-8">
-              {/* Full-Width 3-Step Sequential Workflow Section */}
-              <EvidenceUploadSection
-                sessionId={selectedSession._id}
-                onUploadSuccess={() => fetchEvidences(selectedSession._id)}
-                onOpenDocumentRequestModal={() => setIsDocRequestModalOpen(true)}
-                completedForm={completedForm}
-                onResetFormStep={() => setCompletedForm(null)}
-              />
+              {selectedSession && (
+                <div className="space-y-6">
+                  <EvidenceUploadSection
+                    sessionId={selectedSession._id}
+                    sessionTitle={selectedSession.title}
+                    sessionOwner={selectedSession.createdBy?.name}
+                    onUploadSuccess={() => fetchEvidences(selectedSession._id)}
+                    onOpenDocumentRequestModal={() => setIsDocRequestModalOpen(true)}
+                    completedForm={completedForm}
+                    onResetFormStep={() => setCompletedForm(null)}
+                  />
 
-              {/* Uploaded Evidences Table Component */}
-              <EvidenceTable
-                evidences={evidences}
-                canReview={canReview || false}
-                currentUser={currentUser}
-                selectedSession={selectedSession}
-                onRefresh={() => fetchEvidences(selectedSession._id)}
-              />
-            </div>
+                  <EvidenceTable
+                    evidences={evidences}
+                    canReview={canReview || false}
+                    currentUser={currentUser}
+                    selectedSession={selectedSession}
+                    onRefresh={() => fetchEvidences(selectedSession._id)}
+                  />
+                </div>
+              )}
+            </>
           )}
         </div>
       )}
 
-      {/* TAB 3: RAPORTOR REVIEW PANEL */}
+      {/* SEKME 3: RAPORTÖR İNCELEME */}
       {!loading && activeTab === 'review' && canReview && (
         <ReviewPanel
           sessions={sessions}
@@ -325,12 +332,12 @@ export default function KanitlarPage() {
         />
       )}
 
-      {/* TAB 4: ADMIN ROLE MANAGEMENT */}
+      {/* SEKME 4: YETKİ YÖNETİMİ */}
       {!loading && activeTab === 'admin' && isSorumluOrAdmin && (
         <UserRoleManagement allUsers={allUsers} onRefresh={fetchUsers} />
       )}
 
-      {/* MODALS */}
+      {/* MODALLAR */}
       <NewSessionModal
         isOpen={isNewSessionModalOpen}
         onClose={() => setIsNewSessionModalOpen(false)}

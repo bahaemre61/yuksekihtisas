@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { CloudArrowUpIcon, UserPlusIcon } from '@heroicons/react/24/outline';
+import { ArrowRightIcon, UserPlusIcon, UserGroupIcon, PencilSquareIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { IUser } from './UserMultiSelect';
 
 export interface IEvidenceSession {
@@ -15,13 +15,23 @@ export interface IEvidenceSession {
   createdAt: string;
 }
 
+const initials = (name?: string) =>
+  (name || '?')
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toLocaleUpperCase('tr-TR'))
+    .join('');
+
 export default function SessionCard({
   session,
   isSelected,
   currentUser,
   isSorumluOrAdmin,
   onSelectSession,
-  onOpenAssignModal
+  onOpenAssignModal,
+  isAdmin = false,
+  onDelete
 }: {
   session: IEvidenceSession;
   isSelected: boolean;
@@ -29,78 +39,82 @@ export default function SessionCard({
   isSorumluOrAdmin: boolean;
   onSelectSession: (session: IEvidenceSession) => void;
   onOpenAssignModal: (session: IEvidenceSession) => void;
+  isAdmin?: boolean;
+  onDelete?: (session: IEvidenceSession) => void;
 }) {
+  const canAssign = isSorumluOrAdmin || session.createdBy?._id === currentUser?._id;
+
   return (
     <div
-      className={`group relative bg-base-100 p-6 rounded-3xl border transition-all duration-300 hover:-translate-y-1.5 hover:shadow-xl flex flex-col justify-between overflow-hidden ${
-        isSelected
-          ? 'border-primary ring-2 ring-primary/20 shadow-lg shadow-primary/10'
-          : 'border-base-200/90 hover:border-primary/40'
+      className={`flex flex-col justify-between rounded-2xl border bg-base-100 p-5 shadow-sm transition hover:shadow-md ${
+        isSelected ? 'border-primary/60 ring-1 ring-primary/20' : 'border-base-200 hover:border-base-300'
       }`}
     >
-      <div
-        className={`absolute top-0 left-0 right-0 h-1 transition-all ${
-          isSelected
-            ? 'bg-linear-to-r from-primary via-blue-500 to-secondary'
-            : 'bg-transparent group-hover:bg-primary/30'
-        }`}
-      />
-
       <div>
-        <div className="flex items-start justify-between gap-3 mb-3">
-          <h3 className="font-black text-lg text-base-content group-hover:text-primary transition-colors line-clamp-1">
-            {session.title}
-          </h3>
-          <span className="badge badge-success badge-sm font-bold uppercase tracking-wider px-2.5 py-1 rounded-full shadow-xs">
+        <div className="mb-2 flex items-start justify-between gap-3">
+          <h3 className="line-clamp-1 text-base font-semibold text-base-content">{session.title}</h3>
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-success/10 px-2.5 py-0.5 text-xs font-medium text-success">
+            <span className="h-1.5 w-1.5 rounded-full bg-success" />
             Aktif
           </span>
         </div>
 
-        <p className="text-xs text-base-content/70 mb-5 line-clamp-2 leading-relaxed">
-          {session.description || 'Bu oturum için ek açıklama girilmedi.'}
+        <p className="mb-4 line-clamp-2 min-h-[2.5rem] text-sm text-base-content/60">
+          {session.description || 'Bu oturum için açıklama girilmedi.'}
         </p>
 
-        <div className="space-y-2.5 border-t border-base-200/70 pt-4 text-xs">
-          <div className="flex items-center justify-between text-base-content/80">
-            <span className="font-medium text-base-content/60">Oturum Sahibi:</span>
-            <span className="font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-lg border border-primary/20">
-              {session.createdBy?.name || 'Sorumlu'}
+        <div className="flex items-center justify-between gap-3 border-t border-base-200 pt-4">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+              {initials(session.createdBy?.name)}
             </span>
+            <div className="min-w-0">
+              <div className="truncate text-sm font-medium text-base-content">{session.createdBy?.name || 'Sorumlu'}</div>
+              <div className="text-xs text-base-content/50">Oturum sahibi</div>
+            </div>
           </div>
 
-          <div className="flex items-center justify-between text-base-content/80">
-            <span className="font-medium text-base-content/60">Raportörler:</span>
-            <span className="badge badge-ghost badge-sm font-bold rounded-lg">
-              {session.reporters?.length || 0} Kişi
+          <div className="flex shrink-0 items-center gap-3 text-xs text-base-content/60">
+            <span className="inline-flex items-center gap-1" title="Raportör sayısı">
+              <UserGroupIcon className="h-4 w-4" />
+              {session.reporters?.length || 0}
             </span>
-          </div>
-
-          <div className="flex items-center justify-between text-base-content/80">
-            <span className="font-medium text-base-content/60">Veri Giriciler:</span>
-            <span className="badge badge-ghost badge-sm font-bold rounded-lg">
-              {session.dataEntryUsers?.length || 0} Kişi
+            <span className="inline-flex items-center gap-1" title="Veri girişi yapan kişi sayısı">
+              <PencilSquareIcon className="h-4 w-4" />
+              {session.dataEntryUsers?.length || 0}
             </span>
           </div>
         </div>
       </div>
 
-      <div className="mt-6 pt-4 border-t border-base-200/70 flex gap-2">
+      <div className="mt-5 flex gap-2">
         <button
           onClick={() => onSelectSession(session)}
-          className="btn btn-primary btn-sm flex-1 gap-2 rounded-xl shadow-md hover:shadow-primary/30 hover:scale-[1.02] active:scale-[0.98] transition-all font-bold"
+          className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-content shadow-md shadow-primary/20 transition hover:brightness-95"
         >
-          <CloudArrowUpIcon className="h-4 w-4" />
-          Kanıt Yükle & Aç
+          Dokümanı Yükle
+          <ArrowRightIcon className="h-4 w-4" />
         </button>
 
-        {(isSorumluOrAdmin || session.createdBy?._id === currentUser?._id) && (
+        {canAssign && (
           <button
             onClick={() => onOpenAssignModal(session)}
-            className="btn btn-outline btn-secondary btn-sm gap-1.5 rounded-xl hover:scale-[1.02] active:scale-[0.98] transition-all font-bold"
-            title="Raportör ve Kullanıcı Atama"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-base-300 px-3.5 py-2 text-sm font-medium text-base-content transition hover:bg-base-200"
+            title="Raportör ve kullanıcı ata"
           >
             <UserPlusIcon className="h-4 w-4" />
-            Üye Atama
+            Üyeler
+          </button>
+        )}
+
+        {isAdmin && onDelete && (
+          <button
+            onClick={() => onDelete(session)}
+            className="inline-flex items-center justify-center rounded-xl border border-error/30 px-3 py-2 text-error transition hover:bg-error hover:text-error-content"
+            title="Oturumu sil"
+            aria-label="Oturumu sil"
+          >
+            <TrashIcon className="h-4 w-4" />
           </button>
         )}
       </div>

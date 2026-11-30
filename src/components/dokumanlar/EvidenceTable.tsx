@@ -5,13 +5,15 @@ import axios from 'axios';
 import { Dialog, Transition } from '@headlessui/react';
 import {
   DocumentTextIcon,
+  DocumentIcon,
   CheckCircleIcon,
   XCircleIcon,
   ExclamationTriangleIcon,
   ClockIcon,
   ArrowDownTrayIcon,
   PencilSquareIcon,
-  XMarkIcon
+  XMarkIcon,
+  CloudArrowUpIcon,
 } from '@heroicons/react/24/outline';
 import { IUser } from './UserMultiSelect';
 import { IEvidenceSession } from './SessionCard';
@@ -33,12 +35,25 @@ export interface IEvidence {
   createdAt: string;
 }
 
+const STATUS_MAP: Record<
+  IEvidence['status'],
+  { label: string; cls: string; icon: React.ComponentType<React.SVGProps<SVGSVGElement>> }
+> = {
+  approved: { label: 'Onaylandı', cls: 'bg-success/10 text-success', icon: CheckCircleIcon },
+  rejected: { label: 'Reddedildi', cls: 'bg-error/10 text-error', icon: XCircleIcon },
+  revision_requested: { label: 'Revizyon isteniyor', cls: 'bg-warning/10 text-warning', icon: ExclamationTriangleIcon },
+  pending: { label: 'Beklemede', cls: 'bg-info/10 text-info', icon: ClockIcon },
+};
+
+const inputCls =
+  'w-full rounded-lg border border-base-300 bg-base-100 px-3.5 py-2.5 text-sm outline-none transition placeholder:text-base-content/40 focus:border-primary focus:ring-2 focus:ring-primary/20';
+
 export default function EvidenceTable({
   evidences,
   canReview,
   currentUser,
   selectedSession,
-  onRefresh
+  onRefresh,
 }: {
   evidences: IEvidence[];
   canReview: boolean;
@@ -89,14 +104,15 @@ export default function EvidenceTable({
       }
 
       await axios.put(`/api/evidence/${editingEvidence._id}`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
+        headers: { 'Content-Type': 'multipart/form-data' },
       });
 
       alert('Kanıt belgesi başarıyla revize edildi ve yeniden incelemeye gönderildi!');
       setIsEditEvidenceModalOpen(false);
       onRefresh();
-    } catch (err: any) {
-      alert(err.response?.data?.msg || 'Düzenleme kaydedilemedi');
+    } catch (err: unknown) {
+      const msg = axios.isAxiosError(err) ? err.response?.data?.msg : undefined;
+      alert(msg || 'Düzenleme kaydedilemedi');
     } finally {
       setEditSubmitting(false);
     }
@@ -116,121 +132,121 @@ export default function EvidenceTable({
       });
 
   return (
-    <div className="lg:col-span-2 bg-base-100 p-6 rounded-3xl border border-base-200 shadow-sm space-y-4">
-      <div className="flex items-center justify-between border-b border-base-200 pb-4">
+    <div className="rounded-2xl border border-base-200 bg-base-100 shadow-sm lg:col-span-2">
+      <div className="flex items-start justify-between gap-4 border-b border-base-200 px-6 py-5">
         <div>
-          <h3 className="font-black text-base md:text-lg text-base-content">
-            {canReview
-              ? `Yüklenen Tüm Kanıtlar (${evidences.length})`
-              : `Yüklediğim Kanıtlar (${visibleEvidences.length})`}
+          <h3 className="text-base font-semibold text-base-content">
+            {canReview ? 'Yüklenen belgeler' : 'Yüklediğim belgeler'}
           </h3>
-          <p className="text-xs text-base-content/60 mt-0.5">Oturum: {selectedSession.title}</p>
+          <p className="mt-0.5 text-sm text-base-content/60">Oturum: {selectedSession.title}</p>
         </div>
+        <span className="rounded-full bg-base-200 px-3 py-1 text-xs font-medium text-base-content/70">
+          {visibleEvidences.length} kayıt
+        </span>
       </div>
 
       {visibleEvidences.length === 0 ? (
-        <div className="p-12 text-center border-2 border-dashed border-base-300 rounded-2xl space-y-3">
-          <DocumentTextIcon className="h-12 w-12 text-base-content/30 mx-auto" />
-          <p className="text-sm font-semibold text-base-content/60">
-            {canReview ? 'Bu oturuma henüz bir kanıt yüklenmedi.' : 'Bu oturuma henüz bir kanıt yüklemediniz.'}
+        <div className="flex flex-col items-center gap-3 px-6 py-14 text-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <DocumentTextIcon className="h-6 w-6" />
+          </span>
+          <p className="text-sm text-base-content/60">
+            {canReview ? 'Bu oturuma henüz bir belge yüklenmedi.' : 'Bu oturuma henüz bir belge yüklemediniz.'}
           </p>
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <table className="table table-zebra w-full text-xs">
+          <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-base-200">
-                <th className="font-bold">Başlık & Dosya</th>
-                {canReview && <th className="font-bold">Yükleyen</th>}
-                <th className="font-bold">Tarih</th>
-                <th className="font-bold">Durum</th>
-                <th className="font-bold">Raportör Notu</th>
-                <th className="font-bold text-right">Aksiyonlar</th>
+              <tr className="border-b border-base-200 text-left text-xs font-medium uppercase tracking-wide text-base-content/50">
+                <th className="px-6 py-3 font-medium">Belge</th>
+                {canReview && <th className="px-4 py-3 font-medium">Yükleyen</th>}
+                <th className="px-4 py-3 font-medium">Tarih</th>
+                <th className="px-4 py-3 font-medium">Durum</th>
+                <th className="px-4 py-3 font-medium">Raportör notu</th>
+                <th className="px-6 py-3 text-right font-medium">İşlem</th>
               </tr>
             </thead>
-            <tbody>
-              {visibleEvidences.map((item) => (
-                <tr key={item._id} className="hover:bg-primary/5 transition-colors duration-150">
-                  <td>
-                    <div className="font-bold text-sm text-base-content">{item.title}</div>
-                    <div className="text-[11px] text-base-content/60 flex items-center gap-1 mt-0.5">
-                      {item.fileName} ({Math.round(item.fileSize / 1024)} KB)
-                    </div>
-                  </td>
-
-                  {canReview && (
-                    <td>
-                      <div className="font-bold text-base-content">{item.uploadedBy?.name || 'Kullanıcı'}</div>
+            <tbody className="divide-y divide-base-200">
+              {visibleEvidences.map((item) => {
+                const st = STATUS_MAP[item.status];
+                const StatusIcon = st.icon;
+                return (
+                  <tr key={item._id} className="transition hover:bg-base-200/40">
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-3">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                          <DocumentIcon className="h-5 w-5" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="truncate font-medium text-base-content">{item.title}</div>
+                          <div className="truncate text-xs text-base-content/50">
+                            {item.fileName} · {Math.round(item.fileSize / 1024)} KB
+                          </div>
+                        </div>
+                      </div>
                     </td>
-                  )}
 
-                  <td className="font-semibold text-base-content/70">
-                    {new Date(item.createdAt).toLocaleDateString('tr-TR')}
-                  </td>
+                    {canReview && (
+                      <td className="px-4 py-4 text-base-content/80">{item.uploadedBy?.name || 'Kullanıcı'}</td>
+                    )}
 
-                  <td>
-                    {item.status === 'approved' && (
-                      <span className="bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 px-2.5 py-1 rounded-full font-bold text-[11px] inline-flex items-center gap-1 shadow-xs">
-                        <CheckCircleIcon className="h-3.5 w-3.5" /> Onaylandı
-                      </span>
-                    )}
-                    {item.status === 'rejected' && (
-                      <span className="bg-rose-500/10 text-rose-600 border border-rose-500/20 px-2.5 py-1 rounded-full font-bold text-[11px] inline-flex items-center gap-1 shadow-xs">
-                        <XCircleIcon className="h-3.5 w-3.5" /> Reddedildi
-                      </span>
-                    )}
-                    {item.status === 'revision_requested' && (
-                      <span className="bg-amber-500/10 text-amber-600 border border-amber-500/20 px-2.5 py-1 rounded-full font-bold text-[11px] inline-flex items-center gap-1 animate-pulse shadow-xs">
-                        <ExclamationTriangleIcon className="h-3.5 w-3.5" /> Revizyon İsteniyor
-                      </span>
-                    )}
-                    {item.status === 'pending' && (
-                      <span className="bg-sky-500/10 text-sky-600 border border-sky-500/20 px-2.5 py-1 rounded-full font-bold text-[11px] inline-flex items-center gap-1 shadow-xs">
-                        <ClockIcon className="h-3.5 w-3.5" /> Beklemede
-                      </span>
-                    )}
-                  </td>
+                    <td className="whitespace-nowrap px-4 py-4 text-base-content/60">
+                      {new Date(item.createdAt).toLocaleDateString('tr-TR')}
+                    </td>
 
-                  <td>
-                    {item.reporterNote ? (
-                      <span className="text-xs bg-base-200/80 p-2 rounded-xl italic block max-w-xs border border-base-200">
-                        "{item.reporterNote}"
-                      </span>
-                    ) : (
-                      <span className="text-base-content/40">-</span>
-                    )}
-                  </td>
-
-                  <td className="text-right">
-                    <div className="flex items-center justify-end gap-1.5">
-                      <a
-                        href={item.fileUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="btn btn-ghost btn-xs text-primary gap-1 font-bold rounded-lg hover:bg-primary/10 transition-all"
+                    <td className="px-4 py-4">
+                      <span
+                        className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${st.cls}`}
                       >
-                        <ArrowDownTrayIcon className="h-3.5 w-3.5" /> İndir
-                      </a>
+                        <StatusIcon className="h-3.5 w-3.5" />
+                        {st.label}
+                      </span>
+                    </td>
 
-                      {item.status === 'revision_requested' && (
-                        <button
-                          onClick={() => handleOpenEditModal(item)}
-                          className="btn btn-warning btn-xs gap-1 font-bold rounded-lg shadow-xs hover:scale-105 transition-all"
-                          title="Revize Et & Düzenle"
-                        >
-                          <PencilSquareIcon className="h-3.5 w-3.5" /> Düzenle
-                        </button>
+                    <td className="max-w-xs px-4 py-4">
+                      {item.reporterNote ? (
+                        <p className="line-clamp-2 rounded-lg bg-base-200/70 px-3 py-2 text-xs text-base-content/70" title={item.reporterNote}>
+                          {item.reporterNote}
+                        </p>
+                      ) : (
+                        <span className="text-base-content/30">—</span>
                       )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                    </td>
+
+                    <td className="px-6 py-4">
+                      <div className="flex items-center justify-end gap-2">
+                        <a
+                          href={item.fileUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-base-300 px-3 py-1.5 text-xs font-medium text-base-content transition hover:bg-base-200"
+                        >
+                          <ArrowDownTrayIcon className="h-4 w-4" />
+                          İndir
+                        </a>
+
+                        {item.status === 'revision_requested' && (
+                          <button
+                            onClick={() => handleOpenEditModal(item)}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-content shadow-md shadow-primary/25 transition hover:brightness-95"
+                            title="Revize et ve düzenle"
+                          >
+                            <PencilSquareIcon className="h-4 w-4" />
+                            Düzenle
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
 
-      {/* EDIT EVIDENCE MODAL */}
+      {/* DÜZENLEME PENCERESİ */}
       <Transition.Root show={isEditEvidenceModalOpen} as={Fragment}>
         <Dialog as="div" className="relative z-50" onClose={() => setIsEditEvidenceModalOpen(false)}>
           <Transition.Child
@@ -242,103 +258,147 @@ export default function EvidenceTable({
             leaveFrom="opacity-100"
             leaveTo="opacity-0"
           >
-            <div className="fixed inset-0 bg-base-content/40 backdrop-blur-md" />
+            <div className="fixed inset-0 bg-base-content/40 backdrop-blur-sm" />
           </Transition.Child>
 
-          <div className="fixed inset-0 z-10 overflow-y-auto p-4 flex items-center justify-center">
-            <Transition.Child
-              as={Fragment}
-              enter="ease-out duration-300"
-              enterFrom="opacity-0 scale-95"
-              enterTo="opacity-100 scale-100"
-              leave="ease-in duration-200"
-              leaveFrom="opacity-100 scale-100"
-              leaveTo="opacity-0 scale-95"
-            >
-              <Dialog.Panel className="w-full max-w-lg bg-base-100 rounded-3xl p-6 shadow-2xl border border-base-200 space-y-4">
-                <div className="flex items-center justify-between border-b border-base-200 pb-3">
-                  <Dialog.Title className="text-lg font-black text-base-content flex items-center gap-2">
-                    <PencilSquareIcon className="h-5 w-5 text-amber-500" />
-                    Kanıtı Revize Et & Düzenle
-                  </Dialog.Title>
-                  <button
-                    onClick={() => setIsEditEvidenceModalOpen(false)}
-                    className="btn btn-ghost btn-xs btn-square rounded-xl"
-                  >
-                    <XMarkIcon className="h-4 w-4" />
-                  </button>
-                </div>
-
-                {editingEvidence && (
-                  <form onSubmit={handleSaveEditEvidence} className="space-y-4">
-                    {editingEvidence.reporterNote && (
-                      <div className="p-3.5 bg-amber-500/10 border border-amber-500/30 rounded-2xl text-xs space-y-1">
-                        <div className="font-bold text-amber-600 flex items-center gap-1.5">
-                          <ExclamationTriangleIcon className="h-4 w-4" />
-                          Raportörün Revizyon Notu:
-                        </div>
-                        <p className="text-base-content/80 italic">"{editingEvidence.reporterNote}"</p>
-                      </div>
-                    )}
-
+          <div className="fixed inset-0 overflow-y-auto">
+            <div className="flex min-h-full items-center justify-center p-4">
+              <Transition.Child
+                as={Fragment}
+                enter="ease-out duration-300"
+                enterFrom="opacity-0 scale-95"
+                enterTo="opacity-100 scale-100"
+                leave="ease-in duration-200"
+                leaveFrom="opacity-100 scale-100"
+                leaveTo="opacity-0 scale-95"
+              >
+                <Dialog.Panel className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-base-100 shadow-2xl">
+                  <div className="flex items-start justify-between gap-4 border-b border-base-200 px-6 py-5">
                     <div>
-                      <label className="label text-xs font-bold">Kanıt Başlığı *</label>
-                      <input
-                        type="text"
-                        className="input input-bordered input-sm w-full rounded-xl"
-                        value={editTitle}
-                        onChange={(e) => setEditTitle(e.target.value)}
-                        required
-                      />
+                      <Dialog.Title className="text-lg font-semibold text-base-content">Belgeyi revize et</Dialog.Title>
+                      <p className="mt-0.5 text-sm text-base-content/60">Düzenlemeden sonra yeniden incelemeye gönderilir.</p>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsEditEvidenceModalOpen(false)}
+                      className="rounded-lg p-1.5 text-base-content/50 transition hover:bg-base-200 hover:text-base-content"
+                      aria-label="Kapat"
+                    >
+                      <XMarkIcon className="h-5 w-5" />
+                    </button>
+                  </div>
 
-                    <div>
-                      <label className="label text-xs font-bold">Açıklama / Detay</label>
-                      <textarea
-                        className="textarea textarea-bordered textarea-sm w-full rounded-xl"
-                        rows={2}
-                        value={editDescription}
-                        onChange={(e) => setEditDescription(e.target.value)}
-                      ></textarea>
-                    </div>
-
-                    <div>
-                      <label className="label text-xs font-bold">Yeni Dosya Yükle (Sadece Word .doc, .docx - İsteğe Bağlı)</label>
-                      <input
-                        type="file"
-                        accept=".doc,.docx"
-                        className="file-input file-input-bordered file-input-warning file-input-sm w-full rounded-xl"
-                        onChange={(e) => setEditFile(e.target.files?.[0] || null)}
-                      />
-                      <span className="text-[10px] text-base-content/50 italic mt-1 block">
-                        Mevcut dosya: {editingEvidence.fileName}. Yeni dosya seçmezseniz mevcut dosya korunur.
-                      </span>
-                    </div>
-
-                    <div className="flex justify-end gap-2 pt-2 border-t border-base-200">
-                      <button
-                        type="button"
-                        onClick={() => setIsEditEvidenceModalOpen(false)}
-                        className="btn btn-ghost btn-sm rounded-xl font-bold"
-                      >
-                        İptal
-                      </button>
-                      <button
-                        type="submit"
-                        disabled={editSubmitting}
-                        className="btn btn-warning btn-sm gap-1 rounded-xl font-bold shadow-md"
-                      >
-                        {editSubmitting ? (
-                          <span className="loading loading-spinner loading-xs"></span>
-                        ) : (
-                          'Yeniden İncelemeye Gönder'
+                  {editingEvidence && (
+                    <form onSubmit={handleSaveEditEvidence} className="flex min-h-0 flex-1 flex-col">
+                      <div className="flex-1 space-y-5 overflow-y-auto px-6 py-6">
+                        {editingEvidence.reporterNote && (
+                          <div className="rounded-xl border border-warning/30 bg-warning/5 p-4">
+                            <div className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-warning">
+                              <ExclamationTriangleIcon className="h-4 w-4" />
+                              Raportörün revizyon notu
+                            </div>
+                            <p className="text-sm text-base-content/80">{editingEvidence.reporterNote}</p>
+                          </div>
                         )}
-                      </button>
-                    </div>
-                  </form>
-                )}
-              </Dialog.Panel>
-            </Transition.Child>
+
+                        <div>
+                          <label className="mb-1.5 block text-sm font-medium text-base-content/80">
+                            Belge başlığı <span className="text-error">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            className={inputCls}
+                            value={editTitle}
+                            onChange={(e) => setEditTitle(e.target.value)}
+                            required
+                          />
+                        </div>
+
+                        <div>
+                          <label className="mb-1.5 block text-sm font-medium text-base-content/80">Açıklama</label>
+                          <textarea
+                            className={`${inputCls} resize-none`}
+                            rows={3}
+                            value={editDescription}
+                            onChange={(e) => setEditDescription(e.target.value)}
+                          />
+                        </div>
+
+                        <div>
+                          <label className="mb-1.5 block text-sm font-medium text-base-content/80">
+                            Yeni Word dosyası <span className="font-normal text-base-content/50">(isteğe bağlı)</span>
+                          </label>
+                          <div
+                            className={`relative rounded-xl border-2 border-dashed px-4 py-6 text-center transition ${
+                              editFile
+                                ? 'border-success/50 bg-success/5'
+                                : 'border-base-300 bg-base-200/30 hover:border-primary/50 hover:bg-primary/5'
+                            }`}
+                          >
+                            {!editFile && (
+                              <input
+                                type="file"
+                                accept=".doc,.docx"
+                                className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+                                onChange={(e) => setEditFile(e.target.files?.[0] || null)}
+                              />
+                            )}
+                            {editFile ? (
+                              <div className="flex items-center justify-center gap-3">
+                                <DocumentIcon className="h-5 w-5 shrink-0 text-success" />
+                                <div className="min-w-0 text-left">
+                                  <div className="truncate text-sm font-medium text-base-content">{editFile.name}</div>
+                                  <div className="text-xs text-base-content/50">{(editFile.size / 1024).toFixed(0)} KB</div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditFile(null)}
+                                  className="rounded-lg p-1.5 text-base-content/50 transition hover:bg-error/10 hover:text-error"
+                                  aria-label="Dosyayı kaldır"
+                                >
+                                  <XMarkIcon className="h-5 w-5" />
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex flex-col items-center gap-1.5">
+                                <CloudArrowUpIcon className="h-8 w-8 text-primary" />
+                                <p className="text-sm text-base-content">
+                                  <span className="font-semibold text-primary">Dosya seçin</span> (.doc, .docx)
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                          <p className="mt-1.5 text-xs text-base-content/50">
+                            Mevcut dosya: {editingEvidence.fileName}. Yeni dosya seçmezseniz mevcut dosya korunur.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex justify-end gap-3 border-t border-base-200 px-6 py-4">
+                        <button
+                          type="button"
+                          onClick={() => setIsEditEvidenceModalOpen(false)}
+                          className="rounded-lg border border-base-300 px-5 py-2 text-sm font-medium text-base-content transition hover:bg-base-200"
+                        >
+                          Vazgeç
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={editSubmitting}
+                          className="inline-flex min-w-40 items-center justify-center gap-2 rounded-lg bg-primary px-6 py-2 text-sm font-semibold text-primary-content shadow-md shadow-primary/25 transition hover:brightness-95 disabled:opacity-60"
+                        >
+                          {editSubmitting ? (
+                            <span className="loading loading-spinner loading-xs" />
+                          ) : (
+                            'Yeniden incelemeye gönder'
+                          )}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </Dialog.Panel>
+              </Transition.Child>
+            </div>
           </div>
         </Dialog>
       </Transition.Root>

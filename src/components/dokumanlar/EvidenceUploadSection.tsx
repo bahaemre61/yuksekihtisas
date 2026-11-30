@@ -5,15 +5,13 @@ import axios from 'axios';
 import {
   DocumentTextIcon,
   CloudArrowUpIcon,
-  DocumentArrowUpIcon,
   ArrowDownTrayIcon,
   CheckIcon,
-  SparklesIcon,
-  LockClosedIcon,
   CheckCircleIcon,
-  ArrowRightIcon,
-  ClipboardDocumentCheckIcon,
-  ArrowPathIcon
+  ArrowPathIcon,
+  XMarkIcon,
+  DocumentIcon,
+  LockClosedIcon,
 } from '@heroicons/react/24/outline';
 
 export interface ICompletedFormInfo {
@@ -23,19 +21,42 @@ export interface ICompletedFormInfo {
   documentNo?: string;
 }
 
+const REQUEST_TYPE_LABELS: Record<ICompletedFormInfo['requestType'], string> = {
+  NEW_DOCUMENT: 'Yeni Doküman',
+  REVISION: 'Revizyon',
+  REVOCATION: 'Yürürlükten Kaldırma',
+};
+
+const FALLBACK_TEMPLATES = [
+  { id: '0', title: 'İş Akış Şablonu', filename: '1_İş_Akış_Şablonu.docx', downloadUrl: '/api/evidence/templates/0' },
+  { id: '1', title: 'Organizasyon Şeması 1', filename: '2_Organizasyon_Şeması_Şablonu_1.docx', downloadUrl: '/api/evidence/templates/1' },
+  { id: '2', title: 'Organizasyon Şeması 2', filename: '3_Organizasyon_Şeması_Şablonu_2.docx', downloadUrl: '/api/evidence/templates/2' },
+  { id: '3', title: 'Boş Doküman Şablonu', filename: '4_Boş_Doküman_Şablonu.docx', downloadUrl: '/api/evidence/templates/3' },
+];
+
+type StepKey = 1 | 2;
+
+const inputCls =
+  'w-full rounded-lg border border-base-300 bg-base-100 px-3.5 py-2.5 text-sm outline-none transition placeholder:text-base-content/40 focus:border-primary focus:ring-2 focus:ring-primary/20';
+
 export default function EvidenceUploadSection({
   sessionId,
+  sessionTitle,
+  sessionOwner,
   onUploadSuccess,
   onOpenDocumentRequestModal,
   completedForm,
-  onResetFormStep
+  onResetFormStep,
 }: {
   sessionId: string;
+  sessionTitle?: string;
+  sessionOwner?: string;
   onUploadSuccess: () => void;
   onOpenDocumentRequestModal: () => void;
   completedForm: ICompletedFormInfo | null;
   onResetFormStep: () => void;
 }) {
+  const [step, setStep] = useState<StepKey>(1);
   const [uploadTitle, setUploadTitle] = useState('');
   const [uploadDescription, setUploadDescription] = useState('');
   const [uploadFile, setUploadFile] = useState<File | null>(null);
@@ -44,6 +65,7 @@ export default function EvidenceUploadSection({
   const [dynamicTemplates, setDynamicTemplates] = useState<{ id: string; title: string; filename: string; downloadUrl: string }[]>([]);
 
   const isStep1Done = !!completedForm;
+  const templates = dynamicTemplates.length > 0 ? dynamicTemplates : FALLBACK_TEMPLATES;
 
   React.useEffect(() => {
     axios.get('/api/evidence/templates')
@@ -55,18 +77,24 @@ export default function EvidenceUploadSection({
       .catch(() => {});
   }, []);
 
-  // Form tamamlandığında başlığı otomatik doldur
+  // Form tamamlanınca başlığı otomatik doldur ve yükleme adımına geç; sıfırlanınca başa dön
   React.useEffect(() => {
     if (completedForm) {
-      const typeLabel =
-        completedForm.requestType === 'NEW_DOCUMENT'
-          ? 'Yeni Doküman'
-          : completedForm.requestType === 'REVISION'
-          ? 'Revizyon'
-          : 'Yürürlükten Kaldırma';
-      setUploadTitle(`${completedForm.documentName} (${typeLabel})`);
+      setUploadTitle(`${completedForm.documentName} (${REQUEST_TYPE_LABELS[completedForm.requestType]})`);
+      setStep(2);
+    } else {
+      setStep(1);
     }
   }, [completedForm]);
+
+  const pickFile = (file: File | null | undefined) => {
+    if (!file) return;
+    if (!['.doc', '.docx'].some((ext) => file.name.toLowerCase().endsWith(ext))) {
+      alert('Sadece Word (.doc, .docx) formatında dosyalar yüklenebilir.');
+      return;
+    }
+    setUploadFile(file);
+  };
 
   const handleUploadEvidence = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -82,11 +110,7 @@ export default function EvidenceUploadSection({
       alert('Lütfen belge başlığını ve doldurduğunuz Word dosyasını seçiniz.');
       return;
     }
-
-    const allowedExtensions = ['.doc', '.docx'];
-    const fileName = uploadFile.name.toLowerCase();
-    const isAllowed = allowedExtensions.some((ext) => fileName.endsWith(ext));
-    if (!isAllowed) {
+    if (!['.doc', '.docx'].some((ext) => uploadFile.name.toLowerCase().endsWith(ext))) {
       alert('Sadece Word (.doc, .docx) formatında dosyalar yüklenebilir.');
       return;
     }
@@ -100,7 +124,7 @@ export default function EvidenceUploadSection({
       formData.append('file', uploadFile);
 
       await axios.post('/api/evidence/upload', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
+        headers: { 'Content-Type': 'multipart/form-data' },
       });
 
       alert('Kanıt belgesi başarıyla yüklendi ve Raportör incelemesine gönderildi!');
@@ -109,389 +133,303 @@ export default function EvidenceUploadSection({
       setUploadFile(null);
       onResetFormStep(); // Adımı sıfırla
       onUploadSuccess();
-    } catch (err: any) {
-      alert(err.response?.data?.msg || 'Kanıt yükleme hatası');
+    } catch (err: unknown) {
+      const msg = axios.isAxiosError(err) ? err.response?.data?.msg : undefined;
+      alert(msg || 'Kanıt yükleme hatası');
     } finally {
       setUploading(false);
     }
   };
 
+  const steps: { key: StepKey; title: string; hint: string; done: boolean; locked: boolean }[] = [
+    {
+      key: 1,
+      title: 'Talep formu',
+      hint: isStep1Done ? 'Tamamlandı' : 'Doldurulması gerekli',
+      done: isStep1Done,
+      locked: false,
+    },
+    {
+      key: 2,
+      title: 'Dosya yükle',
+      hint: isStep1Done ? 'Hazır' : 'Önce 1. adım',
+      done: false,
+      locked: !isStep1Done,
+    },
+  ];
+
   return (
-    <div className="bg-base-100 p-6 md:p-8 rounded-3xl border border-base-200 shadow-sm space-y-8">
-      {/* Visual Stepper Header */}
-      <div className="space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-base-200 pb-4">
-          <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-extrabold uppercase tracking-wider border border-primary/20 mb-1">
-              <SparklesIcon className="h-4 w-4 animate-spin-slow" />
-              Sıralı Adımlı İş Akışı
-            </div>
-            <h3 className="font-black text-xl text-base-content">
-              Doküman Talep Formu & Kanıt Yükleme Süreci
-            </h3>
-            <p className="text-xs text-base-content/70 mt-0.5">
-              Lütfen adımları sırasıyla takip ediniz. Adım 1 doldurulduktan sonra Adım 2 ve Adım 3 otomatik aktifleşecektir.
-            </p>
-          </div>
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
+      {/* ───── SOL: ÖZET + ADIMLAR + ŞABLONLAR ───── */}
+      <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
+        <div className="rounded-2xl border border-base-200 bg-base-100 p-5 shadow-sm">
+          <div className="text-xs font-medium uppercase tracking-wide text-base-content/50">Oturum</div>
+          <div className="mt-1 line-clamp-2 font-semibold text-base-content">{sessionTitle || 'Seçili oturum'}</div>
+          {sessionOwner && <div className="mt-0.5 text-xs text-base-content/50">Sahibi: {sessionOwner}</div>}
 
-          {isStep1Done && (
-            <button
-              type="button"
-              onClick={onResetFormStep}
-              className="btn btn-ghost btn-xs text-base-content/60 gap-1 rounded-xl hover:text-error"
-              title="Yeni bir form doldurmak için sıfırla"
-            >
-              <ArrowPathIcon className="h-3.5 w-3.5" /> Adımları Yeniden Başlat
-            </button>
-          )}
+          <ol className="relative mt-5 space-y-1">
+            {steps.map((s, i) => {
+              const active = step === s.key;
+              return (
+                <li key={s.key} className="relative">
+                  {i < steps.length - 1 && (
+                    <span className={`absolute left-[15px] top-9 h-[calc(100%-1.25rem)] w-px ${s.done ? 'bg-primary' : 'bg-base-300'}`} />
+                  )}
+                  <button
+                    type="button"
+                    disabled={s.locked}
+                    onClick={() => setStep(s.key)}
+                    className={`flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition ${
+                      active ? 'bg-primary/5' : s.locked ? 'cursor-not-allowed' : 'hover:bg-base-200/60'
+                    }`}
+                  >
+                    <span
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${
+                        s.done
+                          ? 'bg-primary text-primary-content'
+                          : active
+                          ? 'bg-base-100 text-primary ring-2 ring-primary'
+                          : 'bg-base-200 text-base-content/50'
+                      }`}
+                    >
+                      {s.done ? <CheckIcon className="h-4 w-4" strokeWidth={3} /> : s.locked ? <LockClosedIcon className="h-4 w-4" /> : s.key}
+                    </span>
+                    <span className="min-w-0">
+                      <span className={`block text-sm font-medium ${s.locked ? 'text-base-content/50' : 'text-base-content'}`}>{s.title}</span>
+                      <span className={`block text-xs ${s.done ? 'text-success' : 'text-base-content/50'}`}>{s.hint}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
         </div>
 
-        {/* Step Progress Indicators */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {/* Step 1 Indicator */}
-          <div
-            className={`p-4 rounded-2xl border transition-all flex items-center gap-3 ${
-              isStep1Done
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600'
-                : 'bg-primary/10 border-primary/30 text-primary animate-pulse'
-            }`}
-          >
-            <div
-              className={`p-2.5 rounded-xl font-black text-sm ${
-                isStep1Done ? 'bg-emerald-500 text-white' : 'bg-primary text-primary-content'
-              }`}
-            >
-              {isStep1Done ? <CheckIcon className="h-5 w-5" /> : '1'}
-            </div>
-            <div>
-              <div className="font-black text-xs uppercase tracking-wider">1. Adım</div>
-              <div className="font-bold text-sm">Dijital Talep Formu</div>
-              <div className="text-[11px] opacity-80 font-medium">
-                {isStep1Done ? '🟢 Form Tamamlandı' : '🔵 Doldurulması Zorunlu'}
-              </div>
-            </div>
-          </div>
-
-          {/* Step 2 Indicator */}
-          <div
-            className={`p-4 rounded-2xl border transition-all flex items-center gap-3 ${
-              isStep1Done
-                ? 'bg-secondary/10 border-secondary/30 text-secondary'
-                : 'bg-base-200/50 border-base-200 text-base-content/40 opacity-60'
-            }`}
-          >
-            <div
-              className={`p-2.5 rounded-xl font-black text-sm ${
-                isStep1Done ? 'bg-secondary text-secondary-content' : 'bg-base-300 text-base-content/50'
-              }`}
-            >
-              {isStep1Done ? '2' : <LockClosedIcon className="h-5 w-5" />}
-            </div>
-            <div>
-              <div className="font-black text-xs uppercase tracking-wider">2. Adım</div>
-              <div className="font-bold text-sm">Örnek Şablon İndir</div>
-              <div className="text-[11px] opacity-80 font-medium">
-                {isStep1Done ? '🟢 İndirmeye Hazır' : '🔒 Adım 1 Bekleniyor'}
-              </div>
-            </div>
-          </div>
-
-          {/* Step 3 Indicator */}
-          <div
-            className={`p-4 rounded-2xl border transition-all flex items-center gap-3 ${
-              isStep1Done
-                ? 'bg-accent/10 border-accent/30 text-accent'
-                : 'bg-base-200/50 border-base-200 text-base-content/40 opacity-60'
-            }`}
-          >
-            <div
-              className={`p-2.5 rounded-xl font-black text-sm ${
-                isStep1Done ? 'bg-accent text-accent-content' : 'bg-base-300 text-base-content/50'
-              }`}
-            >
-              {isStep1Done ? '3' : <LockClosedIcon className="h-5 w-5" />}
-            </div>
-            <div>
-              <div className="font-black text-xs uppercase tracking-wider">3. Adım</div>
-              <div className="font-bold text-sm">Word Kanıtı Yükle</div>
-              <div className="text-[11px] opacity-80 font-medium">
-                {isStep1Done ? '🟢 Yüklemeye Hazır' : '🔒 Adım 1 Bekleniyor'}
-              </div>
-            </div>
-          </div>
+        <div className="rounded-2xl border border-base-200 bg-base-100 p-5 shadow-sm">
+          <div className="mb-3 text-sm font-semibold text-base-content">Word şablonları</div>
+          <ul className="space-y-1">
+            {templates.map((tmpl) => (
+              <li key={tmpl.id}>
+                <a
+                  href={tmpl.downloadUrl}
+                  download={tmpl.filename}
+                  className="group flex items-center gap-2.5 rounded-lg px-2 py-2 text-sm text-base-content/80 transition hover:bg-primary/5 hover:text-primary"
+                >
+                  <DocumentIcon className="h-4 w-4 shrink-0 text-base-content/40 group-hover:text-primary" />
+                  <span className="min-w-0 flex-1 truncate">{tmpl.title}</span>
+                  <ArrowDownTrayIcon className="h-4 w-4 shrink-0 text-base-content/30 group-hover:text-primary" />
+                </a>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 px-2 text-xs text-base-content/50">İndirip doldurduktan sonra 2. adımda yükleyin.</p>
         </div>
-      </div>
+      </aside>
 
-      {/* Workflow Steps Main Content */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* STEP 1 SECTION CARD */}
-        <div className="bg-base-200/40 p-6 rounded-3xl border border-base-200 space-y-4 flex flex-col justify-between">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="badge badge-primary font-black text-xs uppercase px-3 py-1">Adım 1</span>
-              {isStep1Done && (
-                <span className="badge badge-success font-bold text-xs gap-1">
-                  <CheckCircleIcon className="h-3.5 w-3.5" /> Tamamlandı
-                </span>
-              )}
-            </div>
-
-            <h4 className="font-black text-base text-base-content flex items-center gap-2">
-              <DocumentTextIcon className="h-6 w-6 text-primary shrink-0" />
-              Dijital Doküman Talep Formu
-            </h4>
+      {/* ───── SAĞ: FORM ───── */}
+      <section className="rounded-2xl border border-base-200 bg-base-100 p-6 shadow-sm md:p-8">
+        {step === 1 && (
+          <div className="space-y-6">
+            <header>
+              <h3 className="text-lg font-semibold text-base-content">Talep formu</h3>
+              <p className="mt-1 text-sm text-base-content/60">
+                Dosya yüklemeden önce hangi dokümanla ilgili olduğunuzu belirten dijital talep formunu doldurun.
+              </p>
+            </header>
 
             {isStep1Done ? (
-              <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-xs space-y-2">
-                <div className="font-black text-emerald-700 flex items-center gap-1.5">
-                  <CheckCircleIcon className="h-4 w-4" />
-                  Talep Formunuz Başarıyla Kaydedildi!
+              <div className="rounded-xl border border-success/30 bg-success/5 p-5">
+                <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-success">
+                  <CheckCircleIcon className="h-5 w-5" />
+                  Talep formu kaydedildi
                 </div>
-                <div className="font-bold text-base-content">
-                  Doküman Adı: <span className="text-primary">{completedForm.documentName}</span>
-                </div>
-                <div className="text-base-content/70">
-                  Talep Türü: {completedForm.requestType === 'NEW_DOCUMENT' ? 'Yeni Doküman' : completedForm.requestType === 'REVISION' ? 'Revizyon' : 'Yürürlükten Kaldırma'}
-                </div>
-                {completedForm.documentNo && (
-                  <div className="text-base-content/70">Doküman No: {completedForm.documentNo}</div>
-                )}
+                <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-3">
+                  <div>
+                    <dt className="text-xs text-base-content/50">Doküman adı</dt>
+                    <dd className="mt-0.5 font-medium text-base-content">{completedForm.documentName}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-base-content/50">Talep türü</dt>
+                    <dd className="mt-0.5 font-medium text-base-content">{REQUEST_TYPE_LABELS[completedForm.requestType]}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-base-content/50">Doküman no</dt>
+                    <dd className="mt-0.5 font-medium text-base-content">{completedForm.documentNo || '—'}</dd>
+                  </div>
+                </dl>
               </div>
             ) : (
-              <p className="text-xs text-base-content/70 leading-relaxed">
-                Kanıt belgesi yüklemeden önce lütfen dijital talep formunu doldurarak talebinizi oluşturunuz.
-              </p>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={onOpenDocumentRequestModal}
-            className={`btn btn-sm w-full gap-2 rounded-xl font-bold shadow-md transition-all ${
-              isStep1Done
-                ? 'btn-outline btn-success'
-                : 'btn-primary shadow-primary/25 hover:scale-[1.01]'
-            }`}
-          >
-            <DocumentTextIcon className="h-4 w-4" />
-            {isStep1Done ? 'Form Detaylarını Gör / Yeniden Doldur' : '1. Adım: Dijital Formu Doldur'}
-            <ArrowRightIcon className="h-3.5 w-3.5 ml-auto" />
-          </button>
-        </div>
-
-        {/* STEP 2 SECTION CARD (UNLOCKED AFTER STEP 1) */}
-        <div
-          className={`p-6 rounded-3xl border transition-all duration-300 flex flex-col justify-between space-y-4 ${
-            isStep1Done
-              ? 'bg-base-100 border-base-200 shadow-sm'
-              : 'bg-base-200/30 border-base-200/60 opacity-60 pointer-events-none'
-          }`}
-        >
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span
-                className={`badge font-black text-xs uppercase px-3 py-1 ${
-                  isStep1Done ? 'badge-secondary text-white' : 'badge-ghost'
-                }`}
-              >
-                Adım 2
-              </span>
-              {!isStep1Done && (
-                <span className="badge badge-ghost text-[10px] font-bold gap-1 text-base-content/60">
-                  <LockClosedIcon className="h-3 w-3" /> Önce Adım 1'i Tamamlayınız
+              <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-base-300 bg-base-200/30 px-6 py-12 text-center">
+                <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                  <DocumentTextIcon className="h-6 w-6" />
                 </span>
-              )}
-            </div>
+                <p className="max-w-sm text-sm text-base-content/60">Henüz form doldurulmadı.</p>
+              </div>
+            )}
 
-            <h4 className="font-black text-base text-base-content flex items-center gap-2">
-              <ClipboardDocumentCheckIcon className="h-6 w-6 text-secondary shrink-0" />
-              Hazır Word Şablonu İndir
-            </h4>
-            <p className="text-xs text-base-content/70">
-              Bilgisayarınıza indirip doldurabileceğiniz Word şablonları:
-            </p>
-
-            <div className="space-y-2 pt-1">
-              {dynamicTemplates.length > 0 ? (
-                dynamicTemplates.map((tmpl) => (
-                  <a
-                    key={tmpl.id}
-                    href={tmpl.downloadUrl}
-                    download={tmpl.filename}
-                    className="flex items-center justify-between p-2.5 rounded-xl bg-base-200/60 border border-base-200 hover:border-secondary hover:bg-secondary/10 transition-all text-xs font-bold text-base-content group"
-                  >
-                    <span className="truncate">📄 {tmpl.title}</span>
-                    <ArrowDownTrayIcon className="h-4 w-4 text-secondary shrink-0 group-hover:scale-110 transition-transform" />
-                  </a>
-                ))
-              ) : (
+            <footer className="flex flex-wrap items-center gap-3 border-t border-base-200 pt-5">
+              <button
+                type="button"
+                onClick={onOpenDocumentRequestModal}
+                className={
+                  isStep1Done
+                    ? 'inline-flex items-center gap-2 rounded-lg border border-base-300 px-4 py-2 text-sm font-medium text-base-content transition hover:bg-base-200'
+                    : 'inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2 text-sm font-semibold text-primary-content shadow-md shadow-primary/25 transition hover:brightness-95'
+                }
+              >
+                <DocumentTextIcon className="h-4 w-4" />
+                {isStep1Done ? 'Formu gör / yeniden doldur' : 'Formu doldur'}
+              </button>
+              {isStep1Done && (
                 <>
-                  <a
-                    href="/api/evidence/templates/0"
-                    download
-                    className="flex items-center justify-between p-2.5 rounded-xl bg-base-200/60 border border-base-200 hover:border-secondary hover:bg-secondary/10 transition-all text-xs font-bold text-base-content group"
+                  <button
+                    type="button"
+                    onClick={onResetFormStep}
+                    className="inline-flex items-center gap-1.5 text-sm text-base-content/50 transition hover:text-error"
                   >
-                    <span className="truncate">📋 Word Şablonu 1</span>
-                    <ArrowDownTrayIcon className="h-4 w-4 text-secondary shrink-0 group-hover:scale-110 transition-transform" />
-                  </a>
-
-                  <a
-                    href="/api/evidence/templates/1"
-                    download
-                    className="flex items-center justify-between p-2.5 rounded-xl bg-base-200/60 border border-base-200 hover:border-secondary hover:bg-secondary/10 transition-all text-xs font-bold text-base-content group"
+                    <ArrowPathIcon className="h-4 w-4" />
+                    Baştan başlat
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStep(2)}
+                    className="ml-auto inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2 text-sm font-semibold text-primary-content shadow-md shadow-primary/25 transition hover:brightness-95"
                   >
-                    <span className="truncate">💼 Word Şablonu 2</span>
-                    <ArrowDownTrayIcon className="h-4 w-4 text-secondary shrink-0 group-hover:scale-110 transition-transform" />
-                  </a>
-
-                  <a
-                    href="/api/evidence/templates/2"
-                    download
-                    className="flex items-center justify-between p-2.5 rounded-xl bg-base-200/60 border border-base-200 hover:border-secondary hover:bg-secondary/10 transition-all text-xs font-bold text-base-content group"
-                  >
-                    <span className="truncate">📊 Word Şablonu 3</span>
-                    <ArrowDownTrayIcon className="h-4 w-4 text-secondary shrink-0 group-hover:scale-110 transition-transform" />
-                  </a>
-
-                  <a
-                    href="/api/evidence/templates/3"
-                    download
-                    className="flex items-center justify-between p-2.5 rounded-xl bg-base-200/60 border border-base-200 hover:border-secondary hover:bg-secondary/10 transition-all text-xs font-bold text-base-content group"
-                  >
-                    <span className="truncate">📄 Word Şablonu 4</span>
-                    <ArrowDownTrayIcon className="h-4 w-4 text-secondary shrink-0 group-hover:scale-110 transition-transform" />
-                  </a>
+                    Devam
+                  </button>
                 </>
               )}
-            </div>
+            </footer>
           </div>
-        </div>
+        )}
 
-        {/* STEP 3 SECTION CARD (UNLOCKED AFTER STEP 1) */}
-        <div
-          className={`p-6 rounded-3xl border transition-all duration-300 space-y-4 flex flex-col justify-between ${
-            isStep1Done
-              ? 'bg-base-100 border-base-200 shadow-sm'
-              : 'bg-base-200/30 border-base-200/60 opacity-60 pointer-events-none'
-          }`}
-        >
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span
-                className={`badge font-black text-xs uppercase px-3 py-1 ${
-                  isStep1Done ? 'badge-accent text-accent-content' : 'badge-ghost'
-                }`}
-              >
-                Adım 3
-              </span>
-              {!isStep1Done && (
-                <span className="badge badge-ghost text-[10px] font-bold gap-1 text-base-content/60">
-                  <LockClosedIcon className="h-3 w-3" /> Önce Adım 1'i Tamamlayınız
+        {step === 2 && (
+          <form onSubmit={handleUploadEvidence} className="space-y-6">
+            <header>
+              <h3 className="text-lg font-semibold text-base-content">Doküman bilgileri</h3>
+              <p className="mt-1 text-sm text-base-content/60">Doldurduğunuz Word dosyası raportör incelemesine gönderilir.</p>
+            </header>
+
+            {completedForm && (
+              <div className="flex items-center gap-3 rounded-lg bg-base-200/60 px-4 py-3 text-sm">
+                <CheckCircleIcon className="h-5 w-5 shrink-0 text-success" />
+                <span className="min-w-0 truncate text-base-content/70">
+                  <span className="font-medium text-base-content">{completedForm.documentName}</span>
+                  {' · '}
+                  {REQUEST_TYPE_LABELS[completedForm.requestType]}
                 </span>
-              )}
-            </div>
+                <button type="button" onClick={() => setStep(1)} className="ml-auto shrink-0 text-xs font-medium text-primary hover:underline">
+                  Değiştir
+                </button>
+              </div>
+            )}
 
-            <h4 className="font-black text-base text-base-content flex items-center gap-2">
-              <CloudArrowUpIcon className="h-6 w-6 text-primary shrink-0" />
-              Word Kanıtını Yükle & Gönder
-            </h4>
-
-            <form onSubmit={handleUploadEvidence} className="space-y-3">
+            <div className="grid grid-cols-1 gap-5">
               <div>
-                <label className="label text-xs font-bold text-base-content/80">Belge Başlığı *</label>
+                <label className="mb-1.5 block text-sm font-medium text-base-content">
+                  Belge başlığı <span className="text-error">*</span>
+                </label>
                 <input
                   type="text"
-                  className="input input-bordered input-sm w-full rounded-xl"
-                  placeholder="Örn: 2026 Kalite Raporu Word"
+                  className={inputCls}
+                  placeholder="Örn: 2026 Kalite Raporu"
                   value={uploadTitle}
                   onChange={(e) => setUploadTitle(e.target.value)}
                   required
-                  disabled={!isStep1Done}
                 />
               </div>
 
               <div>
-                <label className="label text-xs font-bold text-base-content/80">Açıklama / Detay</label>
+                <label className="mb-1.5 block text-sm font-medium text-base-content">Açıklama</label>
                 <textarea
-                  className="textarea textarea-bordered textarea-sm w-full rounded-xl"
-                  rows={2}
-                  placeholder="Açıklama giriniz..."
+                  className={`${inputCls} resize-y`}
+                  rows={3}
+                  placeholder="Belgeyle ilgili kısa bir not (isteğe bağlı)"
                   value={uploadDescription}
                   onChange={(e) => setUploadDescription(e.target.value)}
-                  disabled={!isStep1Done}
-                ></textarea>
+                />
               </div>
 
               <div>
-                <label className="label text-xs font-bold text-base-content/80">Word Dosyası Seç (.doc, .docx) *</label>
-                
+                <label className="mb-1.5 block text-sm font-medium text-base-content">
+                  Word dosyası <span className="text-error">*</span>
+                </label>
                 <div
                   onDragOver={(e) => { e.preventDefault(); setIsDraggingOver(true); }}
                   onDragLeave={(e) => { e.preventDefault(); setIsDraggingOver(false); }}
                   onDrop={(e) => {
                     e.preventDefault();
                     setIsDraggingOver(false);
-                    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-                      const file = e.dataTransfer.files[0];
-                      const allowed = ['.doc', '.docx'];
-                      if (allowed.some((ext) => file.name.toLowerCase().endsWith(ext))) {
-                        setUploadFile(file);
-                      } else {
-                        alert('Sadece Word (.doc, .docx) formatında dosyalar yüklenebilir.');
-                      }
-                    }
+                    pickFile(e.dataTransfer.files?.[0]);
                   }}
-                  className={`relative border-2 border-dashed rounded-2xl p-4 text-center transition-all duration-300 cursor-pointer overflow-hidden ${
+                  className={`relative rounded-xl border-2 border-dashed px-4 py-10 text-center transition ${
                     isDraggingOver
-                      ? 'border-primary bg-primary/10 scale-[1.02]'
+                      ? 'border-primary bg-primary/10'
                       : uploadFile
-                      ? 'border-success/60 bg-success/5'
-                      : 'border-base-300 hover:border-primary/50 hover:bg-base-200/50'
+                      ? 'border-success/50 bg-success/5'
+                      : 'border-base-300 bg-base-200/30 hover:border-primary/50 hover:bg-primary/5'
                   }`}
                 >
-                  <input
-                    type="file"
-                    accept=".doc,.docx"
-                    className="absolute inset-0 opacity-0 cursor-pointer z-10"
-                    onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
-                    required
-                    disabled={!isStep1Done}
-                  />
+                  {!uploadFile && (
+                    <input
+                      type="file"
+                      accept=".doc,.docx"
+                      className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+                      onChange={(e) => pickFile(e.target.files?.[0])}
+                    />
+                  )}
 
                   {uploadFile ? (
-                    <div className="flex items-center justify-between px-2">
-                      <span className="text-xs font-bold text-success truncate">{uploadFile.name}</span>
-                      <span className="text-[11px] text-error font-bold underline cursor-pointer z-20" onClick={(e) => { e.stopPropagation(); setUploadFile(null); }}>
-                        Kaldır
+                    <div className="flex items-center justify-center gap-3">
+                      <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-success/10 text-success">
+                        <DocumentIcon className="h-5 w-5" />
                       </span>
+                      <div className="min-w-0 text-left">
+                        <div className="truncate text-sm font-medium text-base-content">{uploadFile.name}</div>
+                        <div className="text-xs text-base-content/50">{(uploadFile.size / 1024).toFixed(0)} KB</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setUploadFile(null)}
+                        className="rounded-lg p-1.5 text-base-content/50 transition hover:bg-error/10 hover:text-error"
+                        aria-label="Dosyayı kaldır"
+                      >
+                        <XMarkIcon className="h-5 w-5" />
+                      </button>
                     </div>
                   ) : (
-                    <div className="flex items-center justify-center gap-2 text-xs font-bold text-base-content/70">
-                      <CloudArrowUpIcon className="h-5 w-5 text-primary" />
-                      <span>Word dosyasını seçin veya sürükleyin</span>
+                    <div className="flex flex-col items-center gap-2">
+                      <CloudArrowUpIcon className="h-9 w-9 text-primary" />
+                      <p className="text-sm text-base-content">
+                        <span className="font-semibold text-primary">Dosya seçin</span> veya buraya sürükleyin
+                      </p>
+                      <p className="text-xs text-base-content/50">Yalnızca .doc ve .docx</p>
                     </div>
                   )}
                 </div>
               </div>
+            </div>
 
+            <footer className="flex items-center justify-end gap-3 border-t border-base-200 pt-5">
+              <button
+                type="button"
+                onClick={() => { setUploadFile(null); setUploadDescription(''); }}
+                disabled={!uploadFile && !uploadDescription}
+                className="rounded-lg border border-base-300 px-5 py-2 text-sm font-medium text-base-content transition hover:bg-base-200 disabled:opacity-40"
+              >
+                Temizle
+              </button>
               <button
                 type="submit"
-                disabled={uploading || !uploadFile || !isStep1Done}
-                className="btn btn-primary btn-sm w-full shadow-lg shadow-primary/25 rounded-xl font-bold transition-all disabled:opacity-50 mt-2"
+                disabled={uploading || !uploadFile || !uploadTitle.trim()}
+                className="inline-flex min-w-36 items-center justify-center gap-2 rounded-lg bg-primary px-6 py-2 text-sm font-semibold text-primary-content shadow-md shadow-primary/25 transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
               >
-                {uploading ? (
-                  <span className="loading loading-spinner loading-xs"></span>
-                ) : (
-                  <>
-                    <DocumentArrowUpIcon className="h-4 w-4" />
-                    3. Raportöre Gönder & Yükle
-                  </>
-                )}
+                {uploading ? <span className="loading loading-spinner loading-xs" /> : 'Raportöre gönder'}
               </button>
-            </form>
-          </div>
-        </div>
-      </div>
+            </footer>
+          </form>
+        )}
+      </section>
     </div>
   );
 }
