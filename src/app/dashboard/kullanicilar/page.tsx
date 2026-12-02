@@ -21,11 +21,31 @@ interface IUser {
     canCreateMaterialRequest?: boolean;
 }
 
+const ROLE_OPTIONS = [
+    { value: 'user', label: 'Kullanıcı' },
+    { value: 'driver', label: 'Şoför' },
+    { value: 'admin', label: 'Admin' },
+    { value: 'amir', label: 'Amir' },
+    { value: 'tech', label: 'Teknik' },
+    { value: 'supervisor', label: 'Süpervizör' },
+    { value: 'techamir', label: 'Teknik Amir' },
+    { value: 'akademik', label: 'Akademik' },
+    { value: 'mali_isler', label: 'Mali İşler' },
+    { value: 'ogrenci_isleri', label: 'Öğrenci İşleri' },
+    { value: 'it', label: 'Bilgi İşlem (IT)' },
+    { value: 'itadmin', label: 'Bilgi İşlem Yöneticisi (IT Admin)' },
+];
+
 export default function UserPage() {
     const [users, setUsers] = useState<IUser[]>([]);
     const [allUsers, setAllUsers] = useState<IUser[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
+    const [meRole, setMeRole] = useState<string>('');
+    const isItAdmin = meRole === 'itadmin';
+    // IT amiri yalnızca kullanıcı ve IT rollerini yönetebilir
+    const canManage = (u: IUser) => !isItAdmin || u.role === 'user' || u.role === 'it';
+    const canDeleteUser = (u: IUser) => !isItAdmin || u.role === 'it';
 
     const [showAddForm, setShowAddForm] = useState(false);
     const [newName, setNewName] = useState('');
@@ -54,6 +74,10 @@ export default function UserPage() {
             setLoading(false);
         }
     };
+
+    useEffect(() => {
+        axios.get('/api/me').then((r) => setMeRole(r.data?.role || '')).catch(() => {});
+    }, []);
 
     // Debounce: Kullanıcı yazmayı bıraktıktan 300ms sonra arama yapar
     useEffect(() => {
@@ -172,20 +196,10 @@ export default function UserPage() {
                         </div>
                         <div className="md:col-span-1">
                             <label className="block text-xs font-medium text-base-content/60 mb-1">Rol</label>
-                            <select value={newRole} onChange={e => setNewRole(e.target.value)}
-                                className="w-full px-3 py-1.5 text-sm border border-base-300 rounded bg-base-100 text-base-content focus:ring-1 focus:ring-primary outline-none">
-                                <option value="user">Kullanıcı</option>
-                                <option value="driver">Şoför</option>
-                                <option value="admin">Admin</option>
-                                <option value="amir">Amir</option>
-                                <option value="tech">Teknik</option>
-                                <option value="supervisor">Süpervizör</option>
-                                <option value="techamir">Teknik Amir</option>
-                                <option value="akademik">Akademik</option>
-                                <option value="mali_isler">Mali İşler</option>
-                                <option value="ogrenci_isleri">Öğrenci İşleri</option>
-                                <option value="it">Bilgi İşlem (IT)</option>
-                                <option value="itadmin">Bilgi İşlem Yöneticisi (IT Admin)</option>
+                            <select value={newRole} onChange={e => setNewRole(e.target.value)} className="w-full px-3 py-1.5 text-sm border border-base-300 rounded bg-base-100 text-base-content focus:ring-1 focus:ring-primary outline-none">
+                                {(isItAdmin ? ROLE_OPTIONS.filter(o => o.value === 'user' || o.value === 'it') : ROLE_OPTIONS).map(o => (
+                                    <option key={o.value} value={o.value}>{o.label}</option>
+                                ))}
                             </select>
                         </div>
                         <div className="md:col-span-1">
@@ -248,20 +262,20 @@ export default function UserPage() {
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap text-right text-sm font-medium">
                                             <div className="flex items-center justify-end space-x-2">
-                                                <button
+                                                {canManage(user) && (<button
                                                     onClick={() => openEditModal(user)}
                                                     className="p-1 text-info hover:text-info/80 hover:bg-info/10 rounded"
                                                     title="Düzenle"
                                                 >
                                                     <PencilSquareIcon className="h-4 w-4" />
-                                                </button>
-                                                <button
+                                                </button>)}
+                                                {canDeleteUser(user) && (<button
                                                     onClick={() => handleDelete(user._id)}
                                                     className="p-1 text-error hover:text-error/80 hover:bg-error/10 rounded"
                                                     title="Sil"
                                                 >
                                                     <TrashIcon className="h-4 w-4" />
-                                                </button>
+                                                </button>)}
                                             </div>
                                         </td>
                                     </tr>
@@ -324,24 +338,15 @@ export default function UserPage() {
                                         </div>
                                         <div>
                                             <label className="block text-sm font-medium text-base-content/60">Rol</label>
-                                            <select value={editRole} onChange={e => setEditRole(e.target.value)}
-                                                className="mt-1 w-full px-3 py-2 border border-base-300 bg-base-100 text-base-content rounded-md focus:ring-1 focus:ring-primary outline-none">
-                                                <option value="user">Kullanıcı</option>
-                                                <option value="driver">Şoför</option>
-                                                <option value="admin">Admin</option>
-                                                <option value="amir">Amir</option>
-                                                <option value="tech">Teknik</option>
-                                                <option value="supervisor">Genel Sekreterlik</option>
-                                                <option value="techamir">Teknik Amir</option>
-                                                <option value="akademik">Akademik</option>
-                                                <option value="mali_isler">Mali İşler</option>
-                                <option value="ogrenci_isleri">Öğrenci İşleri</option>
-                                <option value="it">Bilgi İşlem (IT)</option>
-                                <option value="itadmin">Bilgi İşlem Yöneticisi (IT Admin)</option>
-                                            </select>
+                                            <select value={editRole} onChange={e => setEditRole(e.target.value)} className="mt-1 w-full px-3 py-2 border border-base-300 bg-base-100 text-base-content rounded-md focus:ring-1 focus:ring-primary outline-none">
+                                {(isItAdmin ? ROLE_OPTIONS.filter(o => o.value === 'user' || o.value === 'it') : ROLE_OPTIONS).map(o => (
+                                    <option key={o.value} value={o.value}>{o.label}</option>
+                                ))}
+                            </select>
                                         </div>
 
-                                        <div>
+                                        {!isItAdmin && (
+<div>
                                             <label className="block text-sm font-medium text-base-content/60">Bağlı Olduğu Amir (Görev Hiyerarşisi)</label>
                                             <select value={editManager} onChange={e => setEditManager(e.target.value)}
                                                 className="mt-1 w-full px-3 py-2 border border-base-300 bg-base-100 text-base-content rounded-md focus:ring-1 focus:ring-primary outline-none">
@@ -354,6 +359,7 @@ export default function UserPage() {
                                             </select>
                                             <p className="mt-1 text-xs text-base-content/50">Bu kişiye, seçilen amir ve onun üstündekiler görev atayabilir.</p>
                                         </div>
+                                        )}
 
                                         <div className="flex items-center pt-2">
                                             <input
@@ -368,7 +374,8 @@ export default function UserPage() {
                                             </label>
                                         </div>
 
-                                        <div className="flex items-start pt-1">
+                                        {!isItAdmin && (
+<div className="flex items-start pt-1">
                                             <input
                                                 type="checkbox"
                                                 id="editCanCreateMaterial"
@@ -384,6 +391,7 @@ export default function UserPage() {
                                                 </span>
                                             </label>
                                         </div>
+                                        )}
 
                                     </div>
 

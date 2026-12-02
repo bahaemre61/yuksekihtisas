@@ -6,13 +6,16 @@ import { getAuthenticatedUser } from "@/src/lib/auth";
 import { getDownlineIds } from "@/src/lib/hierarchy";
 import mongoose from "mongoose";
 
+// IT amiri (itadmin) yalnızca 'user' ve 'it' rollerindeki kullanıcıları yönetebilir
+const IT_MANAGEABLE_ROLES = ['user', 'it'];
+
 
 export async function  DELETE(request: NextRequest, {params}: {params: Promise<{id : string}> }) {
 
     const {user, error} = getAuthenticatedUser(request);
     if(error) return error;
 
-    if(user.role !== 'admin')
+    if(user.role !== 'admin' && user.role !== 'itadmin')
         return NextResponse.json({msg: 'Yasak: Yetkisiz giriş.'}, {status : 403});
 
     try{
@@ -22,6 +25,12 @@ export async function  DELETE(request: NextRequest, {params}: {params: Promise<{
         if(id === user.id)
             return NextResponse.json({ msg :'Kendinizi silemezsiniz.'}, {status : 400});
         
+        if (user.role === 'itadmin') {
+            const target = await User.findById(id).select('role');
+            if (!target || target.role !== 'it')
+                return NextResponse.json({msg: 'IT amiri yalnızca Bilgi İşlem (IT) personelini silebilir.'}, {status : 403});
+        }
+
         await User.findByIdAndDelete(id);
         return NextResponse.json({msg : 'Kullanıcı silindi'}, {status : 200});
 
@@ -35,7 +44,7 @@ export async function PUT(request:NextRequest, {params}: {params: Promise<{id : 
     const {user, error} = getAuthenticatedUser(request);
     if(error) return error;
 
-    if(user.role !== 'admin')
+    if(user.role !== 'admin' && user.role !== 'itadmin')
         return NextResponse.json({ msg: 'Yasak'}, {status : 403});
 
     try{
@@ -48,13 +57,22 @@ export async function PUT(request:NextRequest, {params}: {params: Promise<{id : 
 
         await connectToDatabase();
 
+        const isItAdmin = user.role === 'itadmin';
+        if (isItAdmin) {
+            const target = await User.findById(id).select('role');
+            if (!target || !IT_MANAGEABLE_ROLES.includes(target.role))
+                return NextResponse.json({ msg: 'IT amiri yalnızca Kullanıcı ve Bilgi İşlem (IT) rolündeki hesapları düzenleyebilir.' }, { status: 403 });
+            if (!IT_MANAGEABLE_ROLES.includes(role))
+                return NextResponse.json({ msg: 'IT amiri yalnızca Kullanıcı ve Bilgi İşlem (IT) rolü tanımlayabilir.' }, { status: 403 });
+        }
+
         const updateData: any = {name, email, role};
         if (isActive !== undefined) updateData.isActive = isActive;
         if (role === 'driver') updateData.driverStatus = 'available';
-        if (typeof canCreateMaterialRequest === 'boolean') updateData.canCreateMaterialRequest = canCreateMaterialRequest;
+        if (!isItAdmin && typeof canCreateMaterialRequest === 'boolean') updateData.canCreateMaterialRequest = canCreateMaterialRequest;
 
         // Hiyerarşi: bağlı olduğu amir (görev atama zinciri)
-        if (manager !== undefined) {
+        if (!isItAdmin && manager !== undefined) {
             if (!manager) {
                 updateData.manager = null;
             } else {

@@ -4,11 +4,14 @@ import connectToDatabase from "@/src/lib/db";
 import User from "@/src/lib/models/User";
 import { getAuthenticatedUser } from "@/src/lib/auth";
 
+// IT amiri (itadmin) yalnızca 'user' ve 'it' rollerini yönetebilir
+const IT_MANAGEABLE_ROLES = ['user', 'it'];
+
 export async function GET(request:NextRequest) {
     const {user, error} = getAuthenticatedUser(request);
     if(error) return error;
 
-    if(user.role !== 'admin')
+    if(user.role !== 'admin' && user.role !== 'itadmin')
     {
         return NextResponse.json({msg: 'Yasak'}, {status : 403});
     }
@@ -47,13 +50,17 @@ export async function POST(request:NextRequest) {
     const {user, error} = getAuthenticatedUser(request);
     if(error) return error;
 
-    if(user.role !== 'admin')
+    if(user.role !== 'admin' && user.role !== 'itadmin')
     {
         return NextResponse.json({msg : 'Yasak: Yetkisiz giriş'}, {status : 403});
     }
 
     try{
         const {name, email ,password ,role, manager, canCreateMaterialRequest} = await request.json();
+
+        if (user.role === 'itadmin' && !IT_MANAGEABLE_ROLES.includes(role || 'user')) {
+            return NextResponse.json({msg : 'IT amiri yalnızca Kullanıcı ve Bilgi İşlem (IT) rolü tanımlayabilir.'}, {status : 403});
+        }
 
         await connectToDatabase();
 
@@ -69,8 +76,8 @@ export async function POST(request:NextRequest) {
             email,
             password,
             role: role || 'user',
-            manager: manager || null,
-            canCreateMaterialRequest: canCreateMaterialRequest === true,
+            manager: user.role === 'admin' ? (manager || null) : null,
+            canCreateMaterialRequest: user.role === 'admin' && canCreateMaterialRequest === true,
             driverStatus: role === 'driver' ? 'available' : undefined
         });
 

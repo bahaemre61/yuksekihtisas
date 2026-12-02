@@ -20,16 +20,16 @@ import {
   Cog6ToothIcon,
   UsersIcon,
   ChevronDownIcon,
-  ViewColumnsIcon,
   DocumentDuplicateIcon,
   ClipboardDocumentListIcon,
-  IdentificationIcon
+  IdentificationIcon,
+  ComputerDesktopIcon
 } from '@heroicons/react/24/outline';
 import unilogo from "@/src/components/yuksekihtisasuni-logo.png"
 import DriverNotificationStatus from "./notification/DriverNotificationStatus";
 import TechNotificationStatus from "./notification/TechNotificationStatus";
 
-const UserRole = { USER: 'user', DRIVER: 'driver', ADMIN: 'admin', AMIR: 'amir', TECHNICAL: 'tech', SUPERVISOR: 'supervisor', TECHAMIR: 'techamir', AKADEMI: 'akademik', KANIT_SORUMLU: 'kanit_sorumlu', RAPORTOR: 'raportor', MALI_ISLER: 'mali_isler', OGRENCI_ISLERI: 'ogrenci_isleri' } as const;
+const UserRole = { USER: 'user', DRIVER: 'driver', ADMIN: 'admin', AMIR: 'amir', TECHNICAL: 'tech', SUPERVISOR: 'supervisor', TECHAMIR: 'techamir', AKADEMI: 'akademik', KANIT_SORUMLU: 'kanit_sorumlu', RAPORTOR: 'raportor', MALI_ISLER: 'mali_isler', OGRENCI_ISLERI: 'ogrenci_isleri', IT: 'it', ITADMIN: 'itadmin' } as const;
 type UserRole = typeof UserRole[keyof typeof UserRole];
 interface IUser { name: string; role: UserRole; driverStatus?: 'available' | 'busy'; }
 
@@ -82,9 +82,9 @@ export default function Sidebar({ isMobileMenuOpen, setIsMobileMenuOpen }: {
     name: 'Taleplerim',
     icon: ClipboardDocumentListIcon,
     children: [
-      { name: 'Malzeme Taleplerim', href: '/dashboard/malzemetalepleri', roles: [UserRole.USER, UserRole.DRIVER, UserRole.ADMIN, UserRole.AMIR, UserRole.TECHNICAL, UserRole.SUPERVISOR, UserRole.TECHAMIR, UserRole.AKADEMI, UserRole.MALI_ISLER] },
-      { name: 'Araç Taleplerim', href: '/dashboard/taleplerim', roles: [UserRole.USER, UserRole.ADMIN, UserRole.TECHNICAL, UserRole.SUPERVISOR, UserRole.TECHAMIR, UserRole.AMIR, UserRole.MALI_ISLER] },
-      { name: 'Teknik Taleplerim', href: '/dashboard/tekniktaleplerim', roles: [UserRole.USER, UserRole.ADMIN, UserRole.DRIVER, UserRole.AMIR, UserRole.SUPERVISOR, UserRole.AKADEMI, UserRole.MALI_ISLER] },
+      { name: 'Malzeme Taleplerim', href: '/dashboard/malzemetalepleri', roles: [UserRole.USER, UserRole.IT, UserRole.ITADMIN, UserRole.DRIVER, UserRole.ADMIN, UserRole.AMIR, UserRole.TECHNICAL, UserRole.SUPERVISOR, UserRole.TECHAMIR, UserRole.AKADEMI, UserRole.MALI_ISLER] },
+      { name: 'Araç Taleplerim', href: '/dashboard/taleplerim', roles: [UserRole.USER, UserRole.IT, UserRole.ITADMIN, UserRole.ADMIN, UserRole.TECHNICAL, UserRole.SUPERVISOR, UserRole.TECHAMIR, UserRole.AMIR, UserRole.MALI_ISLER] },
+      { name: 'Teknik Taleplerim', href: '/dashboard/tekniktaleplerim', roles: [UserRole.USER, UserRole.IT, UserRole.ITADMIN, UserRole.ADMIN, UserRole.DRIVER, UserRole.AMIR, UserRole.SUPERVISOR, UserRole.AKADEMI, UserRole.MALI_ISLER] },
     ],
   };
 
@@ -92,28 +92,29 @@ export default function Sidebar({ isMobileMenuOpen, setIsMobileMenuOpen }: {
     name: 'Formlar',
     icon: DocumentDuplicateIcon,
     children: [
-      { name: 'Kurumsal Risk', href: '/dashboard/formlar/kurumsal-risk', roles: [UserRole.USER, UserRole.DRIVER, UserRole.ADMIN, UserRole.TECHNICAL, UserRole.AMIR, UserRole.SUPERVISOR, UserRole.TECHAMIR, UserRole.AKADEMI, UserRole.KANIT_SORUMLU, UserRole.RAPORTOR, UserRole.MALI_ISLER] },
+      { name: 'Kurumsal Risk', href: '/dashboard/formlar/kurumsal-risk', roles: [UserRole.USER, UserRole.IT, UserRole.ITADMIN, UserRole.DRIVER, UserRole.ADMIN, UserRole.TECHNICAL, UserRole.AMIR, UserRole.SUPERVISOR, UserRole.TECHAMIR, UserRole.AKADEMI, UserRole.KANIT_SORUMLU, UserRole.RAPORTOR, UserRole.MALI_ISLER] },
     ],
   };
 
   const navLinks: NavEntry[] = [
-    { name: 'Ana Sayfa', href: '/dashboard', icon: HomeIcon, roles: [UserRole.USER, UserRole.DRIVER, UserRole.ADMIN, UserRole.TECHNICAL, UserRole.AMIR, UserRole.SUPERVISOR, UserRole.TECHAMIR, UserRole.AKADEMI, UserRole.KANIT_SORUMLU, UserRole.RAPORTOR, UserRole.MALI_ISLER, UserRole.OGRENCI_ISLERI] },
-    { name: 'Yeni Talep Oluştur', href: '/dashboard/talep-olustur', icon: PlusCircleIcon, roles: [UserRole.USER, UserRole.DRIVER, UserRole.ADMIN, UserRole.AMIR, UserRole.TECHNICAL, UserRole.SUPERVISOR, UserRole.TECHAMIR, UserRole.AKADEMI, UserRole.MALI_ISLER,UserRole.OGRENCI_ISLERI] },
+    { name: 'Ana Sayfa', href: '/dashboard', icon: HomeIcon, roles: [UserRole.USER, UserRole.IT, UserRole.ITADMIN, UserRole.DRIVER, UserRole.ADMIN, UserRole.TECHNICAL, UserRole.AMIR, UserRole.SUPERVISOR, UserRole.TECHAMIR, UserRole.AKADEMI, UserRole.KANIT_SORUMLU, UserRole.RAPORTOR, UserRole.MALI_ISLER, UserRole.OGRENCI_ISLERI] },
+    { name: 'Yeni Talep Oluştur', href: '/dashboard/talep-olustur', icon: PlusCircleIcon, roles: [UserRole.USER, UserRole.IT, UserRole.ITADMIN, UserRole.DRIVER, UserRole.ADMIN, UserRole.AMIR, UserRole.TECHNICAL, UserRole.SUPERVISOR, UserRole.TECHAMIR, UserRole.AKADEMI, UserRole.MALI_ISLER,UserRole.OGRENCI_ISLERI] },
     requestsGroup,
     { name: 'Araç Talep Yığını', href: '/dashboard/yigin', icon: ArchiveBoxIcon, roles: [UserRole.ADMIN, UserRole.SUPERVISOR,] },
     { name: 'Teknik Talepler', href: '/dashboard/teknikyigin', icon: CpuChipIcon, roles: [UserRole.ADMIN, UserRole.TECHAMIR] },
-    { name: 'Dökümanlar', href: '/dashboard/dokumanlar', icon: ClipboardDocumentCheckIcon, roles: [UserRole.ADMIN, UserRole.SUPERVISOR, UserRole.TECHNICAL, UserRole.TECHAMIR, UserRole.AKADEMI, UserRole.KANIT_SORUMLU, UserRole.RAPORTOR, UserRole.MALI_ISLER, UserRole.OGRENCI_ISLERI, UserRole.AMIR, UserRole.USER] },
-    { name: 'Görev Panosu', href: '/dashboard/todo', icon: ViewColumnsIcon, roles: [UserRole.USER, UserRole.DRIVER, UserRole.ADMIN, UserRole.TECHNICAL, UserRole.AMIR, UserRole.SUPERVISOR, UserRole.TECHAMIR, UserRole.AKADEMI, UserRole.KANIT_SORUMLU, UserRole.RAPORTOR, UserRole.MALI_ISLER] },
+    { name: 'Bilgi İşlem Talepleri', href: '/dashboard/bilgiislemyigin', icon: ComputerDesktopIcon, roles: [UserRole.ADMIN, UserRole.ITADMIN] },
+    { name: 'Dökümanlar', href: '/dashboard/dokumanlar', icon: ClipboardDocumentCheckIcon, roles: [UserRole.ADMIN, UserRole.SUPERVISOR, UserRole.TECHNICAL, UserRole.TECHAMIR, UserRole.AKADEMI, UserRole.KANIT_SORUMLU, UserRole.RAPORTOR, UserRole.MALI_ISLER, UserRole.OGRENCI_ISLERI, UserRole.AMIR, UserRole.USER, UserRole.IT, UserRole.ITADMIN] },
     formsGroup,
-    { name: 'Duyurular', href: '/dashboard/duyurular', icon: DocumentTextIcon, roles: [UserRole.USER, UserRole.DRIVER, UserRole.ADMIN, UserRole.AMIR, UserRole.TECHNICAL, UserRole.TECHAMIR, UserRole.AKADEMI, UserRole.MALI_ISLER, UserRole.OGRENCI_ISLERI] },
-    { name: 'Yemek Menüsü', href: '/dashboard/yemek', icon: CalendarIcon, roles: [UserRole.USER, UserRole.DRIVER, UserRole.ADMIN, UserRole.AMIR, UserRole.TECHNICAL, UserRole.SUPERVISOR, UserRole.TECHAMIR, UserRole.AKADEMI, UserRole.MALI_ISLER, UserRole.OGRENCI_ISLERI] },
+    { name: 'Duyurular', href: '/dashboard/duyurular', icon: DocumentTextIcon, roles: [UserRole.USER, UserRole.IT, UserRole.ITADMIN, UserRole.DRIVER, UserRole.ADMIN, UserRole.AMIR, UserRole.TECHNICAL, UserRole.TECHAMIR, UserRole.AKADEMI, UserRole.MALI_ISLER, UserRole.OGRENCI_ISLERI] },
+    { name: 'Yemek Menüsü', href: '/dashboard/yemek', icon: CalendarIcon, roles: [UserRole.USER, UserRole.IT, UserRole.ITADMIN, UserRole.DRIVER, UserRole.ADMIN, UserRole.AMIR, UserRole.TECHNICAL, UserRole.SUPERVISOR, UserRole.TECHAMIR, UserRole.AKADEMI, UserRole.MALI_ISLER, UserRole.OGRENCI_ISLERI] },
     { name: 'Görevlerim', href: '/dashboard/gorevlerim', icon: ClipboardDocumentCheckIcon, roles: [UserRole.DRIVER] },
+    { name: 'Bilgi İşlem Görevlerim', href: '/dashboard/teknikgorevlerim', icon: ServerStackIcon, roles: [UserRole.IT] },
     { name: 'Teknik Görevlerim', href: '/dashboard/teknikgorevlerim', icon: ServerStackIcon, roles: [UserRole.TECHNICAL] },
     { name: 'Kart Basım', href: '/dashboard/kart-basim', icon: IdentificationIcon, roles: [UserRole.ADMIN, UserRole.OGRENCI_ISLERI] },
     { name: 'Yönetim Paneli', href: '/dashboard/admin', icon: CommandLineIcon, roles: [UserRole.ADMIN, UserRole.SUPERVISOR] },
-    { name: 'Kullanıcılar', href: '/dashboard/kullanicilar', icon: UserIcon, roles: [UserRole.ADMIN] },
-    { name: 'Toplantılar', href: '/dashboard/toplantilar', icon: UsersIcon, roles: [UserRole.USER, UserRole.DRIVER, UserRole.ADMIN, UserRole.AMIR, UserRole.TECHNICAL, UserRole.SUPERVISOR, UserRole.TECHAMIR, UserRole.AKADEMI, UserRole.MALI_ISLER, UserRole.OGRENCI_ISLERI] },
-    { name: 'Ayarlar', href: '/dashboard/ayarlar', icon: Cog6ToothIcon, roles: [UserRole.USER, UserRole.AMIR, UserRole.TECHNICAL, UserRole.DRIVER, UserRole.ADMIN, UserRole.SUPERVISOR, UserRole.TECHAMIR, UserRole.AKADEMI, UserRole.MALI_ISLER, UserRole.OGRENCI_ISLERI] },
+    { name: 'Kullanıcılar', href: '/dashboard/kullanicilar', icon: UserIcon, roles: [UserRole.ADMIN, UserRole.ITADMIN] },
+    { name: 'Toplantılar', href: '/dashboard/toplantilar', icon: UsersIcon, roles: [UserRole.USER, UserRole.IT, UserRole.ITADMIN, UserRole.DRIVER, UserRole.ADMIN, UserRole.AMIR, UserRole.TECHNICAL, UserRole.SUPERVISOR, UserRole.TECHAMIR, UserRole.AKADEMI, UserRole.MALI_ISLER, UserRole.OGRENCI_ISLERI] },
+    { name: 'Ayarlar', href: '/dashboard/ayarlar', icon: Cog6ToothIcon, roles: [UserRole.USER, UserRole.IT, UserRole.ITADMIN, UserRole.AMIR, UserRole.TECHNICAL, UserRole.DRIVER, UserRole.ADMIN, UserRole.SUPERVISOR, UserRole.TECHAMIR, UserRole.AKADEMI, UserRole.MALI_ISLER, UserRole.OGRENCI_ISLERI] },
   ];
 
   // "TailAdmin" referansındaki düz (yüzmeyen) sidebar + açık tonlu aktif öğe tasarımı
