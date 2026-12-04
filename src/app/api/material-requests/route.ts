@@ -33,11 +33,17 @@ export async function GET(req: NextRequest) {
       { $set: { status: 'partially_delivered' } }
     );
 
-    const requests = await MaterialRequest.find(query)
+    // Panel/dashboard yalnız son N kaydı ister (?limit=5); verilmezse tümü döner.
+    const limitParam = parseInt(new URL(req.url).searchParams.get('limit') || '', 10);
+
+    // lean(): Mongoose belge nesnesi üretmez (binlerce kayıtta ana CPU/bellek maliyeti)
+    let q = MaterialRequest.find(query)
       .populate('requester', 'name email role')
       .populate('supervisorReviewer', 'name email role')
       .populate('maliIslerReviewer', 'name email role')
       .sort({ createdAt: -1 });
+    if (Number.isFinite(limitParam) && limitParam > 0) q = q.limit(Math.min(limitParam, 1000));
+    const requests = await q.lean();
 
     return NextResponse.json(requests);
   } catch (err: any) {

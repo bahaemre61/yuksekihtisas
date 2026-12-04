@@ -154,7 +154,7 @@ export default function DashboardHome() {
 
         // Malzeme Talepleri (Yeni Eklendi)
         try {
-          const matRes = await axios.get('/api/material-requests');
+          const matRes = await axios.get('/api/material-requests', { params: { limit: 5 } });
           setRecentMaterialRequests(matRes.data.slice(0, 5));
         } catch (matErr) {
           console.error('Malzeme talepleri çekilemedi:', matErr);

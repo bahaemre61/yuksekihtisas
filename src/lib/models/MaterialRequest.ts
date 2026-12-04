@@ -62,6 +62,11 @@ const MaterialRequestSchema = new Schema<IMaterialRequest>(
   { timestamps: true }
 );
 
+// Liste sorguları: yetkiye göre requester filtresi + createdAt sıralaması, durum geçişleri
+MaterialRequestSchema.index({ createdAt: -1 });
+MaterialRequestSchema.index({ requester: 1, createdAt: -1 });
+MaterialRequestSchema.index({ status: 1, remainingQuantity: 1 });
+
 if (models && (models as any).MaterialRequest) {
   delete (models as any).MaterialRequest;
 }
