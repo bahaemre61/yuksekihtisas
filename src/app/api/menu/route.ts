@@ -5,26 +5,30 @@ import Menu from "@/src/lib/models/Menu";
 import { getAuthenticatedUser } from "@/src/lib/auth";
 import { UserRole } from "@/src/lib/models/User";
 
+// Yemekhane menüsü herkese açık bilgi: GET giriş istemez (YİÜ Mobil backend'i anonim çeker). Kayıt (POST) yalnız admin.
+// `month` 0 tabanlı (JS Date: 0 = Ocak, 11 = Aralık); verilmezse bu ay ve yıl.
 export async function GET(request:NextRequest) {
-    const {error} = getAuthenticatedUser(request);
-    if(error) return error;    
-
     const {searchParams} = new URL(request.url);
-    const month = parseInt(searchParams.get('month') || new Date().getMonth.toString());
-    const year = parseInt(searchParams.get('year') || new Date().getFullYear().toString());
+    const now = new Date();
+    const month = parseInt(searchParams.get('month') ?? String(now.getMonth()), 10);
+    const year = parseInt(searchParams.get('year') ?? String(now.getFullYear()), 10);
+    if (!Number.isInteger(month) || month < 0 || month > 11 || !Number.isInteger(year) || year < 2000 || year > 2100) {
+        return NextResponse.json({msg : 'Geçersiz ay veya yıl'}, {status : 400});
+    }
 
     try {
         await connectToDatabase();
 
-        const startDate = new Date(year,month, 1);
-        const endDate = new Date(year,month+ 1, 1);
+        // Günler UTC gece yarısı saklanır (new Date('YYYY-AA-GG')); ay sınırı da UTC alınır, sunucu saat dilimi kaydırmasın.
+        const startDate = new Date(Date.UTC(year, month, 1));
+        const endDate = new Date(Date.UTC(year, month + 1, 1));
 
         const menus = await Menu.find({
             date:{
                 $gte: startDate,
                 $lt : endDate
             }
-        });
+        }).sort({ date: 1 });
         return NextResponse.json(menus, {status : 200});
     }catch(err){
         return NextResponse.json({msg : 'Veri çekilemedi'}, {status : 500});

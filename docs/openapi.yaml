@@ -6,9 +6,15 @@ info:
     Yüksek İhtisas Üniversitesi idari portalının REST API'si (Next.js route handler'ları).
 
     ## Kimlik doğrulama
-    1. `POST /api/auth/login` isteğine **`X-Client-Type: mobile`** başlığını ekleyin. Yanıt gövdesinde `token` döner.
+    1. **Kurum hesabıyla (önerilen):** `POST /api/auth/ldap-login` — Active Directory kullanıcı adı (`ad.soyad`) + şifre.
+       E-posta/şifre ile giriş için `POST /api/auth/login` isteğine **`X-Client-Type: mobile`** başlığı eklenir.
+       İkisi de `token` (erişim) ve `refreshToken` döner.
     2. Sonraki tüm isteklerde `Authorization: Bearer <token>` başlığını gönderin.
-    3. Token **6 saat** geçerlidir. Yenileme (refresh) uç noktası yoktur; süre dolunca (401) yeniden giriş yapılır.
+    3. `token` **6 saat** geçerlidir. Süre dolunca (401) `POST /api/auth/refresh` ile yenileyin; her yenilemede **yeni** `refreshToken` döner ve eskisinin yerine saklanmalıdır.
+       `refreshToken` her yenilemede **30 gün** uzar; uygulama 30 günde en az bir kez kullanılırsa kullanıcı şifre girmeden oturumda kalır.
+       Yenileme `401` dönerse (`INVALID_REFRESH_TOKEN`, `REFRESH_TOKEN_REUSED`) ya da `403 ACCOUNT_DISABLED` ise yeniden giriş gerekir.
+    4. Çıkışta `POST /api/auth/mobile-logout` ile `refreshToken` iptal edilir ve cihazdan silinir.
+    5. `refreshToken` yalnızca güvenli depoda (iOS Keychain / Android Keystore) saklanmalıdır.
 
     Web arayüzü aynı API'yi `token` adlı httpOnly cookie ile kullanır; mobil için cookie gerekmez.
     Başlık `security: []` olan uç noktalar oturum istemez.
@@ -95,16 +101,111 @@ paths:
                 properties:
                   success: { type: boolean }
                   msg: { type: string }
-                  token: { type: string, description: "Yalnızca mobil istemcide" }
-                  expiresIn: { type: integer, description: "Saniye (21600)", example: 21600 }
+                  token: { type: string, description: "Erişim token'ı (yalnızca mobil istemcide)" }
+                  refreshToken: { type: string, description: "Yenileme token'ı (yalnızca mobil istemcide)" }
+                  expiresIn: { type: integer, description: "Erişim token'ı ömrü, saniye (21600)", example: 21600 }
+                  refreshExpiresIn: { type: integer, description: "Yenileme token'ı ömrü, saniye (2592000)", example: 2592000 }
                   user: { $ref: '#/components/schemas/UserBrief' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '500': { $ref: '#/components/responses/ServerError' }
+  /api/auth/ldap-login:
+    post:
+      tags: [Auth]
+      summary: Kurum hesabıyla giriş (Active Directory) — mobil
+      description: |
+        Kullanıcı adı (`ad.soyad` veya `ad.soyad@yiu.local`) ve kurum şifresi AD'de doğrulanır.
+        Doğrulama başarılıysa AD'deki **mail** ile portaldaki kullanıcı eşleştirilir; rol portal veritabanından gelir.
+        Portalda karşılığı olmayan kullanıcıya token **verilmez** (`403 ACCOUNT_NOT_PROVISIONED`) —
+        mobil uygulama "Eksik bilgiler için lütfen Bilgi İşlem ile iletişime geçiniz" ekranını göstermelidir.
+        Başarısız denemeler hız sınırına tabidir (`429`, `Retry-After` başlığı).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string, example: ad.soyad }
+                password: { type: string, format: password }
+      responses:
+        '200':
+          description: Giriş başarılı
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  msg: { type: string }
+                  token: { type: string }
+                  refreshToken: { type: string }
+                  expiresIn: { type: integer, example: 21600 }
+                  refreshExpiresIn: { type: integer, example: 2592000 }
+                  user: { $ref: '#/components/schemas/UserBrief' }
+        '400': { description: "`BAD_REQUEST` — eksik/geçersiz kullanıcı adı veya şifre" }
+        '401': { description: "`INVALID_CREDENTIALS` — kullanıcı adı veya şifre hatalı" }
+        '403': { description: "`ACCOUNT_NOT_PROVISIONED` (portalda tanımlı değil / AD'de mail yok) veya `ACCOUNT_DISABLED`" }
+        '429': { description: "`TOO_MANY_ATTEMPTS` — çok fazla başarısız deneme" }
+        '503': { description: "`LDAP_UNAVAILABLE` — kurum kimlik doğrulama servisine ulaşılamıyor" }
+  /api/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Erişim token'ını yenile (mobil)
+      description: |
+        Yanıttaki yeni `refreshToken` eskisinin yerine saklanmalıdır (her yenilemede değişir).
+        Aynı token kısa süre içinde (30 sn) tekrarlanırsa (ağ tekrarı) kabul edilir; daha sonra tekrar
+        kullanılırsa oturum zinciri iptal edilir (`REFRESH_TOKEN_REUSED`).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        '200':
+          description: Yeni token çifti
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  token: { type: string }
+                  refreshToken: { type: string }
+                  expiresIn: { type: integer, example: 21600 }
+                  refreshExpiresIn: { type: integer, example: 2592000 }
+                  user: { $ref: '#/components/schemas/UserBrief' }
+        '400': { description: "`BAD_REQUEST`" }
+        '401': { description: "`INVALID_REFRESH_TOKEN` veya `REFRESH_TOKEN_REUSED` — yeniden giriş gerekir" }
+        '403': { description: "`ACCOUNT_DISABLED` — hesap devre dışı" }
+        '429': { description: "`TOO_MANY_ATTEMPTS`" }
+  /api/auth/mobile-logout:
+    post:
+      tags: [Auth]
+      summary: Çıkış yap (mobil) — yenileme token'ını iptal eder
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Success' }
   /api/auth/logout:
     post:
       tags: [Auth]
       summary: Çıkış yap (web cookie'sini temizler)
-      description: Mobilde token'ı cihazdan silmek yeterlidir; sunucuda oturum tutulmaz.
+      description: Yalnızca web cookie'sini temizler. Mobilde `POST /api/auth/mobile-logout` kullanılır.
       security: []
       responses:
         '200': { $ref: '#/components/responses/Success' }
@@ -2089,7 +2190,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: "`POST /api/auth/login` (X-Client-Type: mobile) yanıtındaki `token`."
+      description: "`POST /api/auth/ldap-login` veya `POST /api/auth/login` (X-Client-Type: mobile) yanıtındaki `token`; süresi dolunca `POST /api/auth/refresh` ile yenilenir."
     cookieAuth:
       type: apiKey
       in: cookie

@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "ldap:test": "node scripts/ldap-test.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
@@ -20,6 +21,7 @@
     "canvas-confetti": "^1.9.4",
     "cookie": "^1.0.2",
     "jsonwebtoken": "^9.0.2",
+    "ldapts": "^9.3.6",
     "mongoose": "^8.19.3",
     "multer": "^2.0.2",
     "next": "^16.1.6",

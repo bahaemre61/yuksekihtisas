@@ -4,6 +4,7 @@ import User from '@/src/lib/models/User';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { serialize } from 'cookie'; // Cookie oluşturmak için
+import { issueTokenPair } from '@/src/lib/mobileAuth';
 
 export async function POST(request: Request) {
   try {
@@ -25,6 +26,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ msg: 'Hesabınız deaktiftir. Lütfen yöneticinizle iletişime geçin.' }, { status: 400 });
     }
 
+    // Mobil istemci (X-Client-Type: mobile) cookie yerine token'ları yanıt gövdesinde alır ve
+    // sonraki isteklerde "Authorization: Bearer <token>" gönderir; token süresi dolunca
+    // /api/auth/refresh ile yeniler. Web tarafı değişmez: token yalnızca httpOnly cookie'de kalır.
+    if (request.headers.get('x-client-type') === 'mobile') {
+      const pair = await issueTokenPair(
+        { id: user.id, name: user.name, email: user.email, role: user.role },
+        { authMethod: 'password', userAgent: request.headers.get('user-agent') || undefined }
+      );
+      return NextResponse.json({ success: true, msg: 'Giriş başarılı', ...pair });
+    }
+
     const payload = {
       id: user.id,
       name: user.name,
@@ -34,30 +46,16 @@ export async function POST(request: Request) {
     const token = jwt.sign(
       payload,
       process.env.JWT_SECRET!,
-      { expiresIn: '6h' } 
+      { expiresIn: '6h' }
     );
 
-    
     const serializedCookie = serialize('token', token, {
-      httpOnly: true, 
-      secure: process.env.NODE_ENV === 'production', 
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
       sameSite: 'strict',
-      maxAge: 60 * 60, 
-      path: '/', 
+      maxAge: 60 * 60,
+      path: '/',
     });
-
-    // Mobil istemci (X-Client-Type: mobile) cookie yerine token'ı yanıt gövdesinde alır ve
-    // sonraki isteklerde "Authorization: Bearer <token>" gönderir. Web tarafı değişmez:
-    // token yalnızca httpOnly cookie'de kalır, JS'e hiç görünmez.
-    if (request.headers.get('x-client-type') === 'mobile') {
-      return NextResponse.json({
-        success: true,
-        msg: 'Giriş başarılı',
-        token,
-        expiresIn: 6 * 60 * 60,
-        user: { _id: user.id, name: user.name, role: user.role },
-      });
-    }
 
     return NextResponse.json(
       { success: true, msg: 'Giriş başarılı' },

@@ -13,6 +13,7 @@ function LoginForm() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [ldapMode, setLdapMode] = useState(true);
 
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -26,10 +27,12 @@ function LoginForm() {
     setError('');
 
     try {
-      const response = await axios.post('/api/auth/login', {
-        email,
-        password,
-      });
+      // Kurum hesabı: AD'de doğrulanır, AD'deki mail ile portal kullanıcısı eşleşir (portal şifresi sorulmaz).
+      if (ldapMode) {
+        await axios.post('/api/auth/ldap-login', { username: email, password }, { headers: { 'X-Client-Type': 'web' } });
+      } else {
+        await axios.post('/api/auth/login', { email, password });
+      }
 
       // Başarılı girişte callbackUrl varsa oraya, yoksa dashboard'a
       if (callbackUrl) {
@@ -82,12 +85,12 @@ function LoginForm() {
         <div className="rounded-md shadow-sm">
           <input
             id="email-address"
-            type="email"
+            type={ldapMode ? 'text' : 'email'}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
             className="relative block w-full appearance-none rounded-lg border border-gray-300 px-4 py-4 text-base text-gray-900 placeholder-gray-500 focus:z-10 focus:border-blue-500 focus:outline-none focus:ring-blue-500"
-            placeholder="E-posta"
+            placeholder={ldapMode ? 'Kurum kullanıcı adı (ad.soyad)' : 'E-posta'}
           />
         </div>
 
@@ -121,6 +124,13 @@ function LoginForm() {
         </div>
 
         <div className="flex justify-between items-center mt-4 text-sm">
+          <button
+            type="button"
+            onClick={() => { setLdapMode(!ldapMode); setError(''); setEmail(''); }}
+            className="font-medium text-blue-600 hover:text-blue-500"
+          >
+            {ldapMode ? 'E-posta ile giriş' : 'Kurum hesabıyla giriş'}
+          </button>
           <Link href="/forgot-password" className="font-medium text-blue-600 hover:text-blue-500">
             Şifremi unuttum?
           </Link>
