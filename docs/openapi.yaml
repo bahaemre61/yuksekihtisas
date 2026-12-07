@@ -1002,6 +1002,31 @@ paths:
               schema: { $ref: '#/components/schemas/MaterialRequest' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /api/material-requests/options:
+    get:
+      tags: [Malzeme Talepleri]
+      summary: Form seçenekleri (cins ve birim listesi)
+      description: |
+        Malzeme talebi formundaki cins ve birim seçeneklerinin **tek kaynağı** (web formu da aynı sabiti kullanır).
+        Mobil uygulama listeyi sabit yazmak yerine buradan okumalıdır. Giriş yapmış herhangi bir kullanıcı çağırabilir.
+        "Diğer" seçilirse kullanıcının yazdığı serbest metin `materialType` / `unit` olarak gönderilir.
+      responses:
+        '200':
+          description: Seçenekler
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  types:
+                    type: array
+                    items: { type: string }
+                    example: [Kırtasiye, Teknoloji / Donanım, Sarf Malzemesi, Temizlik, Demirbaş, Ofis Malzemesi, Diğer]
+                  units:
+                    type: array
+                    items: { type: string }
+                    example: [Adet, Paket, Kutu, Koli, Top, Metre, Litre, Kg, Diğer]
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /api/material-requests/upload-spec:
     post:
       tags: [Malzeme Talepleri]

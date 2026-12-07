@@ -5,6 +5,7 @@ import axios from 'axios';
 import { Dialog, Transition } from '@headlessui/react';
 import { CloudArrowUpIcon, CheckCircleIcon } from '@heroicons/react/24/outline';
 import Alert from '@/src/components/ui/Alert';
+import { MATERIAL_TYPES, MATERIAL_UNITS } from '@/src/lib/materialOptions';
 
 // Teknik şartname yükleme kuralları (sunucudaki upload-spec ile aynı olmalı)
 const SPEC_ALLOWED_EXT = ['.pdf', '.doc', '.docx', '.rar', '.zip', '.7z'];
@@ -358,13 +359,9 @@ export default function MalzemeTalepForm({
                       className={inputCls}
                       required
                     >
-                      <option value="Kırtasiye">Kırtasiye</option>
-                      <option value="Teknoloji / Donanım">Teknoloji / Donanım</option>
-                      <option value="Sarf Malzemesi">Sarf Malzemesi</option>
-                      <option value="Temizlik">Temizlik</option>
-                      <option value="Demirbaş">Demirbaş</option>
-                      <option value="Ofis Malzemesi">Ofis Malzemesi</option>
-                      <option value="Diğer">Diğer (Özel Belirt)</option>
+                      {MATERIAL_TYPES.map((o) => (
+                        <option key={o} value={o}>{o === 'Diğer' ? 'Diğer (Özel Belirt)' : o}</option>
+                      ))}
                     </select>
                     {item.materialType === 'Diğer' && (
                       <input
@@ -413,15 +410,9 @@ export default function MalzemeTalepForm({
                       className={inputCls}
                       required
                     >
-                      <option value="Adet">Adet</option>
-                      <option value="Paket">Paket</option>
-                      <option value="Kutu">Kutu</option>
-                      <option value="Koli">Koli</option>
-                      <option value="Top">Top</option>
-                      <option value="Metre">Metre</option>
-                      <option value="Litre">Litre</option>
-                      <option value="Kg">Kg</option>
-                      <option value="Diğer">Diğer (Özel Belirt)</option>
+                      {MATERIAL_UNITS.map((o) => (
+                        <option key={o} value={o}>{o === 'Diğer' ? 'Diğer (Özel Belirt)' : o}</option>
+                      ))}
                     </select>
                     {item.unit === 'Diğer' && (
                       <input
