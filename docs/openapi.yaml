@@ -547,7 +547,7 @@ paths:
     post:
       tags: [Bildirim]
       summary: Web-push aboneliğini kaydet (şoför)
-      description: Web-push (VAPID) aboneliğidir. Mobilde Expo/FCM için ayrı bir uç henüz yoktur.
+      description: Web-push (VAPID) aboneliğidir. Mobil (Expo) için `/api/push/mobile` kullanılır.
       requestBody:
         required: true
         content:
@@ -555,6 +555,87 @@ paths:
             schema: { $ref: '#/components/schemas/PushSubscription' }
       responses:
         '200': { $ref: '#/components/responses/Success' }
+
+  /api/push/mobile:
+    post:
+      tags: [Bildirim]
+      summary: Mobil (Expo) push token'ını kaydet
+      description: |
+        Portal oturumu açılınca (yalnız kullanıcının bildirim izni/rızası varken) çağrılır. Token `ExponentPushToken[...]` biçimindedir.
+        Aynı token başka bir hesaba bağlıysa o hesaptan alınır. Kullanıcı başına en çok 10 cihaz tutulur.
+
+        **Push yükü** (`data` alanı, YiuMobil-BE ile aynı biçim): `{ screen, id, kind? }`
+        | screen | ek alanlar |
+        |---|---|
+        | `portalRequest` | `kind`: vehicle | technical | material; `id`: talep _id (malzemede iş kodu batchId) |
+        | `portalApproval` | `id`: malzeme iş kodu (batchId) |
+        | `portalMeeting` | `id`: toplantı _id |
+        | `portalTask` | `id` (isteğe bağlı) |
+
+        `DeviceNotRegistered` dönen token'lar sunucuda otomatik silinir.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expoPushToken, platform]
+              properties:
+                expoPushToken: { type: string, example: "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]" }
+                platform: { type: string, enum: [ios, android] }
+      responses:
+        '200': { $ref: '#/components/responses/Success' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [Bildirim]
+      summary: Mobil push token'ını sil (çıkışta)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expoPushToken]
+              properties:
+                expoPushToken: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Success' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/me/notification-preferences:
+    get:
+      tags: [Bildirim]
+      summary: Bildirim tercihlerini getir
+      description: Kayıt yoksa üç anahtar da `true` döner.
+      responses:
+        '200':
+          description: Tercihler
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationPreferences' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      tags: [Bildirim]
+      summary: Bildirim tercihlerini güncelle (kısmi)
+      description: |
+        Gönderilen anahtarlar güncellenir (boolean). Güncel tercihleri döndürür.
+        - `requests`: talep durumları (araç, teknik, malzeme)
+        - `approvals`: onay bekleyenler
+        - `meetings`: toplantı hatırlatmaları (başlamadan ~15 dk önce, toplantıyı oluşturan kullanıcıya)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NotificationPreferences' }
+      responses:
+        '200':
+          description: Güncel tercihler
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationPreferences' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
 
   # ───────────────────────── ARAÇ YÖNETİMİ (ADMIN) ─────────────────────────
   /api/admin/requests:
@@ -2280,6 +2361,12 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
 
   schemas:
+    NotificationPreferences:
+      type: object
+      properties:
+        requests: { type: boolean }
+        approvals: { type: boolean }
+        meetings: { type: boolean }
     Error:
       type: object
       properties:

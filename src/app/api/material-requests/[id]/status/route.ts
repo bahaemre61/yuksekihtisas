@@ -4,6 +4,7 @@ import connectToDatabase from '@/src/lib/db';
 import { getAuthenticatedUser } from '@/src/lib/auth';
 import MaterialRequest from '@/src/lib/models/MaterialRequest';
 import User, { UserRole } from '@/src/lib/models/User';
+import { notifyUsersMobile, notifyRolesMobile } from '@/src/lib/expoPush';
 
 export async function PUT(
   req: NextRequest,
@@ -114,6 +115,29 @@ export async function PUT(
     }
 
     await requestItem.save();
+
+    // Mobil bildirim (hata işlemi bozmaz)
+    const batch = requestItem.batchId || String(requestItem._id);
+    const statusText: Record<string, string> = {
+      pending_mali_isler: 'Genel Sekreterlik tarafından onaylandı, Mali İşler onayına gönderildi',
+      approved: 'onaylandı',
+      partially_delivered: 'kısmen karşılandı',
+      rejected: 'reddedildi',
+    };
+    if (requestItem.requester) {
+      void notifyUsersMobile([String(requestItem.requester)], 'requests', {
+        title: 'Malzeme talebiniz güncellendi',
+        body: `${batch} iş kodlu talebiniz ${statusText[requestItem.status] || 'güncellendi'}.`,
+        data: { screen: 'portalRequest', kind: 'material', id: batch },
+      });
+    }
+    if (requestItem.status === 'pending_mali_isler') {
+      void notifyRolesMobile([UserRole.MALI_ISLER], 'approvals', {
+        title: 'Onay bekleyen malzeme talebi',
+        body: `${batch} iş kodlu talep Mali İşler onayınızı bekliyor.`,
+        data: { screen: 'portalApproval', id: batch },
+      }, String(user.id));
+    }
 
     const updated = await MaterialRequest.findById(id)
       .populate('requester', 'name email role')

@@ -40,6 +40,7 @@ export interface IMeeting extends Document {
     attendees: IAttendee[];  
     minutes?: string;        
     isApproved: boolean;   
+    reminderSentAt?: Date;
 }
 
 const MeetingSchema: Schema<IMeeting> = new Schema({
@@ -103,7 +104,8 @@ const MeetingSchema: Schema<IMeeting> = new Schema({
     isApproved: { 
         type: Boolean, 
         default: false 
-    }
+    },
+    reminderSentAt: { type: Date }
 }, { 
     timestamps: true 
 });

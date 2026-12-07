@@ -6,6 +6,7 @@ import VehicleRequest, { RequestStatus } from "@/src/lib/models/VehicleRequest";
 import User, { UserRole } from "@/src/lib/models/User";
 import { getAuthenticatedUser } from "@/src/lib/auth";
 import { sendPushToUser } from "@/src/lib/push";
+import { notifyUsersMobile } from "@/src/lib/expoPush";
 import { sendMail } from "@/src/lib/mail";
 
 const MIN_REASON = 3;
@@ -81,6 +82,11 @@ export async function PUT(
     const requester = cancelled.requestingUser as { _id: mongoose.Types.ObjectId; name?: string; email?: string } | null;
     if (requester?._id) {
       const route = `${cancelled.fromLocation} ➔ ${cancelled.toLocation}`;
+      void notifyUsersMobile([String(requester._id)], 'requests', {
+        title: 'Araç talebiniz iptal edildi',
+        body: `${route}: ${reason}`.slice(0, 180),
+        data: { screen: 'portalRequest', kind: 'vehicle', id: String(cancelled._id) },
+      });
       try {
         await sendPushToUser(String(requester._id), {
           title: 'Araç talebiniz iptal edildi',

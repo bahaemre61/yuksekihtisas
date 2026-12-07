@@ -5,6 +5,7 @@ import connectToDatabase from "@/src/lib/db";
 import TechnicalRequest from "@/src/lib/models/TechnicalRequest";
 import { getAuthenticatedUser } from "@/src/lib/auth";
 import { sendPushToUser } from "@/src/lib/push";
+import { notifyUsersMobile } from "@/src/lib/expoPush";
 import { categoryFilter, workerCategories } from "@/src/lib/techAccess";
 
 // Görevli kendi kategorisindeki işleri görür: tech -> teknik servis, it -> bilgi işlem, admin -> hepsi
@@ -63,6 +64,12 @@ export async function PUT(request: NextRequest) {
     if (!completed) {
       return NextResponse.json({ success: false, msg: 'Talep bulunamadı, size atanmamış veya zaten tamamlanmış.' }, { status: 404 });
     }
+
+    void notifyUsersMobile([String(completed.user)], 'requests', {
+      title: completed.category === 'it' ? 'Bilgi işlem talebiniz tamamlandı' : 'Teknik talebiniz tamamlandı',
+      body: `"${completed.title}" talebiniz tamamlandı. Lütfen hizmeti değerlendirin.`,
+      data: { screen: 'portalRequest', kind: 'technical', id: String(completed._id) },
+    });
 
     // Talep sahibine anlık bildirim (abone değilse sessizce atlanır; bildirim hatası işlemi bozmaz)
     try {

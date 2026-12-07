@@ -30,6 +30,9 @@ export interface IUser extends Document {
     resetPasswordToken?: string;
     resetPasswordExpires?: Date;
     pushSubscription?: any;
+    // Mobil (Expo) push token'ları ve bildirim tercihleri
+    expoPushTokens?: { token: string; platform: 'ios' | 'android'; updatedAt: Date }[];
+    notificationPreferences?: { requests: boolean; approvals: boolean; meetings: boolean };
     isActive?: boolean;
     manager?: mongoose.Types.ObjectId | null;
     // Malzeme talebi oluşturabilen kullanıcı listesi (admin her zaman oluşturabilir)
@@ -57,6 +60,15 @@ const UserSchema = new Schema<IUser>({
     manager: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     canCreateMaterialRequest: { type: Boolean, default: false },
     pushSubscription: { type: Object },
+    expoPushTokens: {
+        type: [{ _id: false, token: { type: String, required: true }, platform: { type: String, enum: ['ios', 'android'], required: true }, updatedAt: { type: Date, default: Date.now } }],
+        default: [],
+    },
+    notificationPreferences: {
+        requests: { type: Boolean, default: true },
+        approvals: { type: Boolean, default: true },
+        meetings: { type: Boolean, default: true },
+    },
     resetPasswordToken: { type: String },
     resetPasswordExpires: { type: Date },
 });

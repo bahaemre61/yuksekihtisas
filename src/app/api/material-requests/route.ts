@@ -5,6 +5,7 @@ import { getAuthenticatedUser } from '@/src/lib/auth';
 import MaterialRequest from '@/src/lib/models/MaterialRequest';
 import User, { UserRole } from '@/src/lib/models/User';
 import { canUserCreateMaterialRequest } from '@/src/lib/materialAccess';
+import { notifyRolesMobile, APPROVER_ROLES_STAGE1 } from '@/src/lib/expoPush';
 
 export async function GET(req: NextRequest) {
   try {
@@ -182,6 +183,12 @@ export async function POST(req: NextRequest) {
       const populated = await MaterialRequest.find({ _id: { $in: ids } })
         .populate('requester', 'name email role');
 
+      void notifyRolesMobile(APPROVER_ROLES_STAGE1, 'approvals', {
+        title: 'Onay bekleyen malzeme talebi',
+        body: `${generatedBatchId} iş kodlu yeni bir talep onayınızı bekliyor.`,
+        data: { screen: 'portalApproval', id: generatedBatchId },
+      }, String(requesterId));
+
       return NextResponse.json(populated, { status: 201 });
     }
 
@@ -218,6 +225,12 @@ export async function POST(req: NextRequest) {
 
     const populated = await MaterialRequest.findById(newRequest._id)
       .populate('requester', 'name email role');
+
+    void notifyRolesMobile(APPROVER_ROLES_STAGE1, 'approvals', {
+      title: 'Onay bekleyen malzeme talebi',
+      body: `${generatedBatchId} iş kodlu yeni bir talep onayınızı bekliyor.`,
+      data: { screen: 'portalApproval', id: generatedBatchId },
+    }, String(requesterId));
 
     return NextResponse.json(populated, { status: 201 });
   } catch (err: any) {
