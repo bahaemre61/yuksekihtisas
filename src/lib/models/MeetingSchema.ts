@@ -28,6 +28,17 @@ export interface IMeetingAttachment {
     uploadedAt: Date;
 }
 
+export const MEETING_FORMATS = ['inperson', 'online', 'hybrid'] as const;
+export type MeetingFormat = typeof MEETING_FORMATS[number];
+
+export interface IMeetingDecision {
+    _id?: mongoose.Types.ObjectId;
+    text: string;
+    assignee?: mongoose.Types.ObjectId;
+    dueDate?: Date;
+    taskId?: mongoose.Types.ObjectId;
+}
+
 export interface IMeeting extends Document {
     attachments: IMeetingAttachment[];
     title: string;
@@ -41,6 +52,11 @@ export interface IMeeting extends Document {
     minutes?: string;        
     isApproved: boolean;   
     reminderSentAt?: Date;
+    format?: MeetingFormat; // eski kayıtlarda yok (mobil description'dan okur)
+    agenda?: string;
+    joinCode?: string;
+    closedAt?: Date;
+    decisions: IMeetingDecision[];
 }
 
 const MeetingSchema: Schema<IMeeting> = new Schema({
@@ -105,8 +121,21 @@ const MeetingSchema: Schema<IMeeting> = new Schema({
         type: Boolean, 
         default: false 
     },
-    reminderSentAt: { type: Date }
-}, { 
+    reminderSentAt: { type: Date },
+    format: {
+        type: String,
+        enum: MEETING_FORMATS
+    },
+    agenda: { type: String, maxlength: 5000 },
+    joinCode: { type: String, index: true },
+    closedAt: { type: Date },
+    decisions: [{
+        text: { type: String, required: true, maxlength: 1000 },
+        assignee: { type: Schema.Types.ObjectId, ref: 'User' },
+        dueDate: { type: Date },
+        taskId: { type: Schema.Types.ObjectId, ref: 'Task' }
+    }]
+}, {
     timestamps: true 
 });
 

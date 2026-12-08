@@ -20,8 +20,8 @@ export async function GET(request: NextRequest) {
             'attendees.user': user.id, 
             organizer: { $ne: user.id } 
         })
-            .populate('attendees.user', 'name surname title') 
-            .select('-attachments.storedName')
+            .populate('attendees.user', 'name surname title')
+            .select('-attachments.storedName -qrSecret -joinCode')
             .sort({ createdAt: -1 });
 
         return NextResponse.json({ success: true, organizedMeetings, attendedMeetings }, { status: 200 });

@@ -1305,9 +1305,11 @@ paths:
                 description: { type: string }
                 location: { type: string }
                 date: { type: string, format: date-time }
+                format: { type: string, enum: [inperson, online, hybrid], default: inperson }
+                agenda: { type: string, maxLength: 5000 }
       responses:
         '201':
-          description: Oluşturuldu
+          description: Oluşturuldu (`qrSecret` ve 6 haneli `joinCode` dahil)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Meeting' }
@@ -1315,10 +1317,16 @@ paths:
   /api/meetings/join:
     post:
       tags: [Toplantılar]
-      summary: QR ile toplantıya katıl
+      summary: QR veya 6 haneli kodla toplantıya katıl
       description: |
+        `qrSecret` **veya** `joinCode` (6 haneli rakam, yalnızca açık toplantılar) gönderilir; kurallar aynıdır.
         Oturum varsa kayıtlı kullanıcı olarak katılır. Oturum yoksa `guestName` zorunludur (misafir katılımı);
         bu durumda `Authorization` başlığı gönderilmez.
+
+        `joinCode` denemeleri hız sınırlıdır: hatalı denemeler IP ve kullanıcı başına dakikada 10 ile sınırlanır, aşılırsa
+        `429` + `Retry-After` döner.
+
+        Kişi zaten katılmışsa **200** ve `alreadyJoined: true` döner (eskiden 400 idi).
       security:
         - bearerAuth: []
         - cookieAuth: []
@@ -1329,9 +1337,9 @@ paths:
           application/json:
             schema:
               type: object
-              required: [qrSecret]
               properties:
                 qrSecret: { type: string }
+                joinCode: { type: string, pattern: '^[0-9]{6}$' }
                 guestName: { type: string }
       responses:
         '200':
@@ -1342,16 +1350,20 @@ paths:
                 type: object
                 properties:
                   success: { type: boolean }
+                  alreadyJoined: { type: boolean, description: "Daha önce katılmışsa true" }
                   msg: { type: string }
                   meetingTitle: { type: string }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401':
           description: "Giriş yapın veya `guestName` verin (yanıtta `requireGuestName: true` döner)"
         '404': { $ref: '#/components/responses/NotFound' }
+        '429':
+          description: Çok fazla hatalı `joinCode` denemesi (`Retry-After` başlığı)
   /api/meetings/{id}:
     get:
       tags: [Toplantılar]
       summary: Toplantı detayı
+      description: "`qrSecret` ve `joinCode` yalnızca toplantıyı düzenleyene döner."
       parameters:
         - $ref: '#/components/parameters/Id'
       responses:
@@ -1368,7 +1380,15 @@ paths:
     patch:
       tags: [Toplantılar]
       summary: Tutanağı kaydet / toplantıyı kapat
-      description: Yalnızca toplantıyı düzenleyen.
+      description: |
+        Yalnızca toplantıyı düzenleyen. Gönderilmeyen alan değişmez.
+
+        `closeMeeting: true` toplantıyı kapatır ve `closedAt` doldurulur.
+
+        `decisions` gönderilirse liste olduğu gibi **yerine yazılır**. `taskId`'si olmayan her karar için sunucu görevi
+        kendisi açar (görev panosu salt okunur olsa da; sorumlu boşsa düzenleyen, `dueDate` göreve taşınır) ve `taskId`'yi yazar.
+        Mevcut kararları güncellerken yanıttaki `taskId`'leri geri gönderin, aksi halde yeniden görev açılır. Bu uç
+        mobilin ayrıca `POST /api/tasks` çağırmasına gerek bırakmaz.
       parameters:
         - $ref: '#/components/parameters/Id'
       requestBody:
@@ -1380,8 +1400,25 @@ paths:
               properties:
                 minutes: { type: string }
                 closeMeeting: { type: boolean }
+                decisions:
+                  type: array
+                  maxItems: 100
+                  items: { $ref: '#/components/schemas/MeetingDecision' }
       responses:
-        '200': { $ref: '#/components/responses/Message' }
+        '200':
+          description: Kaydedildi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  msg: { type: string }
+                  decisions:
+                    type: array
+                    items: { $ref: '#/components/schemas/MeetingDecision' }
+                  closedAt: { type: string, format: date-time, nullable: true }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     delete:
@@ -2540,7 +2577,14 @@ components:
         date: { type: string, format: date-time }
         location: { type: string }
         organizer: { type: string }
-        qrSecret: { type: string, description: "QR kodun içeriği; /meeting/join/{qrSecret}" }
+        qrSecret: { type: string, description: "QR kodun içeriği; /meeting/join/{qrSecret}. Yalnızca düzenleyene döner." }
+        joinCode: { type: string, pattern: '^[0-9]{6}$', description: "6 haneli katılım kodu (açık toplantılar arasında tekil). Yalnızca düzenleyene döner; eski kayıtlarda yoktur." }
+        format: { type: string, enum: [inperson, online, hybrid], description: "Yüz yüze / Çevrim içi / Karma. Eski kayıtlarda yoktur (mobil description'dan okur)." }
+        agenda: { type: string, description: "Gündem. Eski kayıtlarda yoktur." }
+        closedAt: { type: string, format: date-time, nullable: true, description: "Toplantı kapatıldığında (closeMeeting) doldurulur" }
+        decisions:
+          type: array
+          items: { $ref: '#/components/schemas/MeetingDecision' }
         status: { type: string, enum: [open, closed, completed, cancelled] }
         attendees:
           type: array
@@ -2556,6 +2600,14 @@ components:
           type: array
           items: { $ref: '#/components/schemas/MeetingAttachment' }
         isApproved: { type: boolean }
+    MeetingDecision:
+      type: object
+      properties:
+        _id: { type: string }
+        text: { type: string, maxLength: 1000 }
+        assignee: { type: string, description: "Sorumlu kullanıcı id (boşsa düzenleyen)" }
+        dueDate: { type: string, format: date-time, nullable: true }
+        taskId: { type: string, readOnly: true, description: "Sunucunun açtığı görevin id'si" }
     Task:
       type: object
       properties:
