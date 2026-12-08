@@ -4,6 +4,7 @@ import type { NextRequest } from "next/server";
 import VehicleRequest, { RequestStatus } from "@/src/lib/models/VehicleRequest";
 import User,{ UserRole } from "@/src/lib/models/User";
 import { getAuthenticatedUser } from "@/src/lib/auth";
+import { notifyVehicleCompleted } from "@/src/lib/vehicleNotify";
 
 
 export async function PUT(
@@ -32,6 +33,8 @@ export async function PUT(
     if(!updatedRequest){
         return NextResponse.json({msg : 'Talep bulunamadı.'}, {status : 404});
     }
+
+    await notifyVehicleCompleted(updatedRequest);
 
     const activeJobsCount = await VehicleRequest.countDocuments({
       assignedDriver : user.id,

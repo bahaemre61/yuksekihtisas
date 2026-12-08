@@ -7,6 +7,7 @@ import { sendMail } from "@/src/lib/mail";
 import mongoose from "mongoose";
 import { assignableCategories, staffRoleFor, type RequestCategory } from "@/src/lib/techAccess";
 import webpush from 'web-push';
+import { notifyUsersMobile } from '@/src/lib/expoPush';
 
 export async function PUT(request: NextRequest) {
     try {
@@ -60,9 +61,20 @@ export async function PUT(request: NextRequest) {
 
         if (!updatedRequest) return NextResponse.json({ success: false, message: 'Talep bulunamadı.' });
 
-        // --- 🕵️‍♂️ DEBUG LOGLARI (Terminalden kontrol et Baha!) ---
-        console.log("--- BİLDİRİM SÜRECİ BAŞLADI ---");
-        console.log("Atanan Personel Sayısı:", updatedRequest.technicalStaff.length);
+        // Mobil bildirim: atanan her personele görev, talep sahibine "işleme alındı"
+        const rid = String(updatedRequest._id);
+        void notifyUsersMobile(updatedRequest.technicalStaff.map((st: any) => String(st._id)), 'requests', {
+            title: isIt ? 'Yeni bilgi işlem görevi atandı' : 'Yeni teknik görev atandı',
+            body: `${updatedRequest.title} konusu için görevlendirildiniz.`.slice(0, 180),
+            data: { screen: 'portalTask', kind: isIt ? 'it' : 'tech', id: rid },
+        });
+        if (updatedRequest.user?._id) {
+            void notifyUsersMobile([String(updatedRequest.user._id)], 'requests', {
+                title: 'Talebiniz işleme alındı',
+                body: `"${updatedRequest.title}" talebiniz personele atandı.`.slice(0, 180),
+                data: { screen: 'portalRequest', kind: 'technical', id: rid },
+            });
+        }
 
         // --- 🚨 WEB PUSH YAPILANDIRMASI (Fonksiyon içinde olmalı) ---
         const pubKey = process.env.NEXT_PUBLIC_VAPID_KEY;
@@ -76,7 +88,6 @@ export async function PUT(request: NextRequest) {
             // Her teknik personel için bildirim gönderimi
             const pushPromises = updatedRequest.technicalStaff.map(async (staff: any) => {
                 if (staff.pushSubscription && staff.pushSubscription.endpoint) {
-                    console.log(`✅ ${staff.name} için bildirim gönderiliyor...`);
                     
                     const payload = JSON.stringify({
                         title: isIt ? '💻 BİLGİ İŞLEM GÖREVİ ATANDI!' : '🛠️ TEKNİK GÖREV ATANDI!',
@@ -101,7 +112,6 @@ export async function PUT(request: NextRequest) {
 
             await Promise.all(pushPromises);
         }
-        console.log("--- BİLDİRİM SÜRECİ BİTTİ ---");
 
         // Mail gönderim kısmı (Aynen devam...)
         if (updatedRequest.user?.email) {

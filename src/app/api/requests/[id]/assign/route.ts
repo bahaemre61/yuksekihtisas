@@ -6,6 +6,7 @@ import User, { UserRole } from "@/src/lib/models/User";
 import { RequestStatus } from "@/src/lib/models/VehicleRequest";
 import mongoose from "mongoose";
 import { getAuthenticatedUser } from "@/src/lib/auth";
+import { notifyVehicleAssigned } from "@/src/lib/vehicleNotify";
 
 
 
@@ -41,6 +42,7 @@ export async function PUT(request:NextRequest, { params }: { params: Promise<{ i
     }
 
     await User.findByIdAndUpdate(user.id, { driverStatus: 'busy' });
+    await notifyVehicleAssigned([updatedRequest._id], user.id);
 
     return NextResponse.json({msg : 'İş başaryıla kabul edildi', request: updatedRequest}, {status : 200});
 

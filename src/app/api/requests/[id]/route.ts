@@ -5,6 +5,7 @@ import connectToDatabase from "@/src/lib/db";
 import VehicleRequest, { RequestStatus } from "@/src/lib/models/VehicleRequest";
 import { getAuthenticatedUser } from "@/src/lib/auth";
 import User, {UserRole} from "@/src/lib/models/User";
+import { notifyVehicleAssigned, notifyVehicleCompleted } from "@/src/lib/vehicleNotify";
 
 // Talebin içeriği: sahibi (beklemedeyken) ve yönetim değiştirebilir
 const CONTENT_FIELDS = ['willCarryItems', 'fromLocation', 'toLocation', 'purpose', 'startTime', 'endTime'] as const;
@@ -103,6 +104,19 @@ export async function PUT(
                 } else {
                     console.log(`-> Şoförün hala ${remainingJobs} işi var, 'Meşgul' kalmaya devam ediyor.`);
                 }
+            }
+        }
+
+        // Mobil bildirim: tamamlandı / yeni şoför atandı (yalnız değişiklik olduysa)
+        if (updatedRequest) {
+            if (update.status === RequestStatus.COMPLETED && existingRequest.status !== RequestStatus.COMPLETED) {
+                await notifyVehicleCompleted(updatedRequest);
+            } else if (
+                updatedRequest.assignedDriver &&
+                updatedRequest.status === RequestStatus.ASSIGNED &&
+                (String(oldDriverId || '') !== String(updatedRequest.assignedDriver) || existingRequest.status !== RequestStatus.ASSIGNED)
+            ) {
+                await notifyVehicleAssigned([updatedRequest._id], updatedRequest.assignedDriver);
             }
         }
 

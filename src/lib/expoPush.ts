@@ -12,7 +12,7 @@ export type PushCategory = 'requests' | 'approvals' | 'meetings';
 export interface MobilePush {
   title: string;
   body: string;
-  data: { screen: 'portalRequest' | 'portalApproval' | 'portalMeeting' | 'portalTask'; id?: string; kind?: 'vehicle' | 'technical' | 'material' };
+  data: { screen: 'portalRequest' | 'portalApproval' | 'portalMeeting' | 'portalTask'; id?: string; kind?: 'vehicle' | 'technical' | 'material' | 'driver' | 'tech' | 'it' };
 }
 
 // 1. aşama (Genel Sekreterlik) onaycıları

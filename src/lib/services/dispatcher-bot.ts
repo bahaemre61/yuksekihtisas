@@ -3,6 +3,7 @@ import VehicleRequest, { RequestStatus } from '@/src/lib/models/VehicleRequest';
 import User from '@/src/lib/models/User';
 import { sendMail } from '@/src/lib/mail';
 import webpush from 'web-push';
+import { notifyVehicleAssigned } from '@/src/lib/vehicleNotify';
 
 export interface IBotLogResult {
   timestamp: string;
@@ -170,6 +171,8 @@ export async function runUrgentDispatcherBot(requestId: string): Promise<IBotLog
     await reqDoc.save();
 
     logDetails.push(`🚨 ACİL TALEP ATANDI: "${reqDoc.toLocation}" hedefli acil talep otonom olarak ${chosenDriver.name} şoförüne bağlandı.`);
+
+    await notifyVehicleAssigned([reqDoc._id], chosenDriver._id);
 
     // 3. Şoföre Web Push & E-posta Bildirimi
     if (chosenDriver.pushSubscription) {
@@ -416,6 +419,8 @@ export async function runScheduledDispatcherBot(
         logDetails.push(
           `✅ OTOMATİK ATAMA: "${regionName}" (${groupReason}) grubundaki ${updateResult.modifiedCount} talep ${chosenDriver.name} üzerine atandı.`
         );
+
+        await notifyVehicleAssigned(reqIds, chosenDriver._id);
 
         // Şoföre Web Push & E-posta Gönder
         if (chosenDriver.pushSubscription) {

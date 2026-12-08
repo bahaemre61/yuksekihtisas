@@ -4,6 +4,7 @@ import connectToDatabase from "@/src/lib/db";
 import VehicleRequest, {RequestStatus} from "@/src/lib/models/VehicleRequest";
 import User from "@/src/lib/models/User";
 import {sendMail} from "@/src/lib/mail";
+import { notifyVehicleAssigned } from "@/src/lib/vehicleNotify";
 
 
 export async function POST(request: Request){
@@ -40,6 +41,8 @@ export async function POST(request: Request){
         await User.findByIdAndUpdate(user.id, {
         driverStatus: 'busy'
     });
+
+    await notifyVehicleAssigned(requestIds, user.id);
 
     const assignedRequests = await VehicleRequest.find({_id : {$in : requestIds}})
     .populate('requestingUser', 'email name');

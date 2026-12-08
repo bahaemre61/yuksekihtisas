@@ -570,7 +570,7 @@ paths:
         | `portalRequest` | `kind`: vehicle | technical | material; `id`: talep _id (malzemede iş kodu batchId) |
         | `portalApproval` | `id`: malzeme iş kodu (batchId) |
         | `portalMeeting` | `id`: toplantı _id |
-        | `portalTask` | `id` (isteğe bağlı) |
+        | `portalTask` | `kind`: driver (şoför) | tech (teknik servis) | it (bilgi işlem); `id`: araç talebi veya teknik talep _id (birden fazla şoför görevinde `id` yok) |
 
         `DeviceNotRegistered` dönen token'lar sunucuda otomatik silinir.
       requestBody:

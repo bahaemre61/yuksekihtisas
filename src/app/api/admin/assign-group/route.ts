@@ -5,6 +5,7 @@ import VehicleRequest, { RequestStatus } from "@/src/lib/models/VehicleRequest";
 import User from "@/src/lib/models/User";
 import { sendMail } from "@/src/lib/mail";
 import webpush from 'web-push';
+import { notifyVehicleAssigned } from '@/src/lib/vehicleNotify';
 
 export async function POST(request: Request) {
     try {
@@ -37,6 +38,8 @@ export async function POST(request: Request) {
             { _id: { $in: requestIds }, status: RequestStatus.PENDING },
             { $set: { assignedDriver: driverId, status: RequestStatus.ASSIGNED } }
         );
+
+        if (result.modifiedCount > 0) await notifyVehicleAssigned(requestIds, driverId);
 
         if (driver && driver.pushSubscription) {
             try {
