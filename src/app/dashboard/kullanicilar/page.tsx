@@ -19,6 +19,7 @@ interface IUser {
     isActive?: boolean;
     manager?: string | null;
     canCreateMaterialRequest?: boolean;
+    isRiskManager?: boolean;
 }
 
 const ROLE_OPTIONS = [
@@ -61,6 +62,7 @@ export default function UserPage() {
     const [editIsActive, setEditIsActive] = useState(true);
     const [editManager, setEditManager] = useState('');
     const [editCanCreateMaterial, setEditCanCreateMaterial] = useState(false);
+    const [editIsRiskManager, setEditIsRiskManager] = useState(false);
 
     // fetchUser artık opsiyonel bir arama parametresi alıyor
     const fetchUser = async (search: string = '') => {
@@ -124,6 +126,7 @@ export default function UserPage() {
         setEditIsActive(user.isActive !== false);
         setEditManager(user.manager || '');
         setEditCanCreateMaterial(user.canCreateMaterialRequest === true);
+        setEditIsRiskManager(user.isRiskManager === true);
         setIsEditModalOpen(true);
     };
 
@@ -137,6 +140,7 @@ export default function UserPage() {
                 isActive: editIsActive,
                 manager: editManager || null,
                 canCreateMaterialRequest: editCanCreateMaterial,
+                isRiskManager: editIsRiskManager,
             });
 
             alert("Güncelleme başarılı!");
@@ -375,6 +379,7 @@ export default function UserPage() {
                                         </div>
 
                                         {!isItAdmin && (
+<>
 <div className="flex items-start pt-1">
                                             <input
                                                 type="checkbox"
@@ -391,6 +396,23 @@ export default function UserPage() {
                                                 </span>
                                             </label>
                                         </div>
+
+                                        <div className="flex items-start pt-1">
+                                            <input
+                                                type="checkbox"
+                                                id="editIsRiskManager"
+                                                checked={editIsRiskManager}
+                                                onChange={(e) => setEditIsRiskManager(e.target.checked)}
+                                                className="checkbox checkbox-primary mr-2 mt-0.5"
+                                            />
+                                            <label htmlFor="editIsRiskManager" className="text-sm font-medium text-base-content/70 cursor-pointer select-none">
+                                                Risk sorumlusu
+                                                <span className="block text-xs font-normal text-base-content/50">
+                                                    Tüm risk formlarını görür; komisyon değerlendirmesi ve izleme bölümlerini yönetir.
+                                                </span>
+                                            </label>
+                                        </div>
+</>
                                         )}
 
                                     </div>

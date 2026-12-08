@@ -56,7 +56,7 @@ export async function POST(request:NextRequest) {
     }
 
     try{
-        const {name, email ,password ,role, manager, canCreateMaterialRequest} = await request.json();
+        const {name, email ,password ,role, manager, canCreateMaterialRequest, isRiskManager} = await request.json();
 
         if (user.role === 'itadmin' && !IT_MANAGEABLE_ROLES.includes(role || 'user')) {
             return NextResponse.json({msg : 'IT amiri yalnızca Kullanıcı ve Bilgi İşlem (IT) rolü tanımlayabilir.'}, {status : 403});
@@ -78,6 +78,7 @@ export async function POST(request:NextRequest) {
             role: role || 'user',
             manager: user.role === 'admin' ? (manager || null) : null,
             canCreateMaterialRequest: user.role === 'admin' && canCreateMaterialRequest === true,
+            isRiskManager: user.role === 'admin' && isRiskManager === true,
             driverStatus: role === 'driver' ? 'available' : undefined
         });
 

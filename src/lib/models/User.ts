@@ -37,6 +37,8 @@ export interface IUser extends Document {
     manager?: mongoose.Types.ObjectId | null;
     // Malzeme talebi oluşturabilen kullanıcı listesi (admin her zaman oluşturabilir)
     canCreateMaterialRequest?: boolean;
+    // Risk sorumlusu (akademisyen): tüm risk formlarını görür, komisyon/izleme bölümlerini yönetir
+    isRiskManager?: boolean;
 }
 
 const UserSchema = new Schema<IUser>({
@@ -59,6 +61,7 @@ const UserSchema = new Schema<IUser>({
     },
     manager: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     canCreateMaterialRequest: { type: Boolean, default: false },
+    isRiskManager: { type: Boolean, default: false },
     pushSubscription: { type: Object },
     expoPushTokens: {
         type: [{ _id: false, token: { type: String, required: true }, platform: { type: String, enum: ['ios', 'android'], required: true }, updatedAt: { type: Date, default: Date.now } }],

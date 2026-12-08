@@ -5,7 +5,8 @@ import connectToDatabase from '@/src/lib/db';
 import { getAuthenticatedUser } from '@/src/lib/auth';
 import RiskForm from '@/src/lib/models/RiskForm';
 import '@/src/lib/models/User';
-import { COMMISSION_ROLES, INTERNAL_CONTROL_ROLES, canReviewAll } from '@/src/lib/riskConfig';
+import { INTERNAL_CONTROL_ROLES } from '@/src/lib/riskConfig';
+import { getRiskAccess } from '@/src/lib/riskAccess';
 import { sanitizeIcKontrol, sanitizeIzleme, sanitizeKomisyon, sanitizeMain } from '@/src/lib/riskSanitize';
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -30,7 +31,8 @@ export async function GET(request: NextRequest, { params }: Ctx) {
         if (!form) return NextResponse.json({ msg: 'Kayıt bulunamadı.' }, { status: 404 });
 
         const isOwner = String(form.createdBy?._id) === user.id;
-        if (!isOwner && !canReviewAll(user.role)) {
+        const access = await getRiskAccess(user.id, user.role);
+        if (!isOwner && !access.reviewAll) {
             return NextResponse.json({ msg: 'Bu kaydı görüntüleme yetkiniz yok.' }, { status: 403 });
         }
 
@@ -39,8 +41,8 @@ export async function GET(request: NextRequest, { params }: Ctx) {
             data: form,
             permissions: {
                 editMain: isOwner || isAdmin(user.role),
-                editKomisyon: COMMISSION_ROLES.includes(user.role),
-                editIzleme: isOwner || COMMISSION_ROLES.includes(user.role),
+                editKomisyon: access.commission,
+                editIzleme: isOwner || access.commission,
                 editIcKontrol: INTERNAL_CONTROL_ROLES.includes(user.role)
             }
         });
@@ -65,6 +67,7 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
         const form = await RiskForm.findById(id).select('createdBy');
         if (!form) return NextResponse.json({ msg: 'Kayıt bulunamadı.' }, { status: 404 });
         const isOwner = String(form.createdBy) === user.id;
+        const access = await getRiskAccess(user.id, user.role);
 
         let update: Record<string, unknown> = {};
         let parsed: { data?: Record<string, unknown>; error?: string };
@@ -76,12 +79,12 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
                 if (parsed.data) update = parsed.data;
                 break;
             case 'komisyon':
-                if (!COMMISSION_ROLES.includes(user.role)) return NextResponse.json({ msg: 'Yalnızca komisyon değerlendirebilir.' }, { status: 403 });
+                if (!access.commission) return NextResponse.json({ msg: 'Yalnızca komisyon değerlendirebilir.' }, { status: 403 });
                 parsed = sanitizeKomisyon(body.data);
                 if (parsed.data) update = { ...parsed.data, 'komisyon.degerlendiren': user.id, 'komisyon.degerlendirmeTarihi': new Date() };
                 break;
             case 'izleme':
-                if (!isOwner && !COMMISSION_ROLES.includes(user.role)) return NextResponse.json({ msg: 'Yetkiniz yok.' }, { status: 403 });
+                if (!isOwner && !access.commission) return NextResponse.json({ msg: 'Yetkiniz yok.' }, { status: 403 });
                 parsed = sanitizeIzleme(body.data);
                 if (parsed.data) update = { ...parsed.data, 'izleme.guncelleyen': user.id, 'izleme.guncellemeTarihi': new Date() };
                 break;

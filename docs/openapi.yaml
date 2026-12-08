@@ -281,6 +281,7 @@ paths:
                   role: { $ref: '#/components/schemas/Role' }
                   driverStatus: { type: string, enum: [available, busy] }
                   canCreateMaterialRequest: { type: boolean }
+                  isRiskManager: { type: boolean, description: "Risk sorumlusu (yalnız admin ayarlayabilir)" }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
   # ───────────────────────── ARAÇ TALEPLERİ ─────────────────────────
@@ -1842,7 +1843,15 @@ paths:
     get:
       tags: [Risk Formu]
       summary: Risk formu kayıtları (özet liste, en fazla 500)
-      description: Değerlendirme rolleri hepsini, diğerleri yalnızca kendi kayıtlarını görür.
+      description: |
+        Tümünü görenler: admin, **risk sorumlusu** (`isRiskManager`, admin atar) ve komisyon / iç kontrol rolleri; diğerleri yalnızca kendi kayıtlarını görür.
+        Her kayıtta `stage` döner: `izleme` (izleme.guncellemeTarihi dolu) > `komisyon` (komisyon.degerlendirmeTarihi dolu) > `yeni`.
+      parameters:
+        - name: stage
+          in: query
+          required: false
+          schema: { type: string, enum: [yeni, komisyon, izleme] }
+          description: Aşamaya göre süzer (aynı kurallarla). Geçersiz değerde 400.
       responses:
         '200':
           description: Kayıtlar
@@ -1875,6 +1884,25 @@ paths:
                   success: { type: boolean }
                   id: { type: string }
         '400': { $ref: '#/components/responses/BadRequest' }
+  /api/risk-forms/options:
+    get:
+      tags: [Risk Formu]
+      summary: Seçimli alanların izinli değerleri
+      description: |
+        Tek kaynak `src/lib/riskConfig.ts`. Oturum açmış her kullanıcı okuyabilir. Kodlu alanlarda (`kontrolYeterli`, `degisimGerekli`, `degisim.kaynak`, `degisim.ustYonetimKarari`) kayda `value` yazılır, ekranda `label` gösterilir; düz dizilerde değer hem kayıt hem etikettir.
+        Listede olmayan değer sunucuda sessizce atılır. `Diğer` seçilirse ilgili açıklama alanı (`riskKategoriDiger`, `aksiyonKaynakDiger`, `degisim.turDiger`) gönderilmelidir; sunucu şu an yalnız risk kategorisi için zorunlu tutar. Yanıttaki `digerAciklama` bu eşlemeyi verir.
+      responses:
+        '200':
+          description: Seçenekler
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /api/risk-forms/people:
     get:
       tags: [Risk Formu]
@@ -2127,6 +2155,7 @@ paths:
                 role: { $ref: '#/components/schemas/Role' }
                 manager: { type: string, nullable: true }
                 canCreateMaterialRequest: { type: boolean }
+                isRiskManager: { type: boolean, description: "Risk sorumlusu (yalnız admin ayarlayabilir)" }
       responses:
         '201':
           description: Oluşturuldu
@@ -2155,6 +2184,7 @@ paths:
                 isActive: { type: boolean }
                 manager: { type: string, nullable: true }
                 canCreateMaterialRequest: { type: boolean }
+                isRiskManager: { type: boolean, description: "Risk sorumlusu (yalnız admin ayarlayabilir)" }
       responses:
         '200':
           description: Güncellendi
@@ -2392,6 +2422,7 @@ components:
         isActive: { type: boolean }
         manager: { type: string, nullable: true }
         canCreateMaterialRequest: { type: boolean }
+        isRiskManager: { type: boolean, description: "Risk sorumlusu (yalnız admin ayarlayabilir)" }
         driverStatus: { type: string, enum: [available, busy] }
     PushSubscription:
       type: object

@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
 
     await connectToDatabase();
 
-    const dbUser = await User.findById(user.id).select('name role driverStatus isActive canCreateMaterialRequest');
+    const dbUser = await User.findById(user.id).select('name role driverStatus isActive canCreateMaterialRequest isRiskManager');
 
     if(!dbUser || dbUser.isActive === false){
       return NextResponse.json({msg : 'Yetkisiz : Kullanıcı bulunamadı veya deaktif'}, {status : 401});
@@ -27,7 +27,8 @@ export async function GET(request: NextRequest) {
       name: dbUser.name,
       role: dbUser.role,
       driverStatus : dbUser.driverStatus,
-      canCreateMaterialRequest: isMaterialRequestAllowed(dbUser)
+      canCreateMaterialRequest: isMaterialRequestAllowed(dbUser),
+      isRiskManager: dbUser.isRiskManager === true
     });
     
   } catch (error) {
