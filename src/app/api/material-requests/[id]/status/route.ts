@@ -4,6 +4,7 @@ import connectToDatabase from '@/src/lib/db';
 import { getAuthenticatedUser } from '@/src/lib/auth';
 import MaterialRequest from '@/src/lib/models/MaterialRequest';
 import User, { UserRole } from '@/src/lib/models/User';
+import MaterialRequestLog from '@/src/lib/models/MaterialRequestLog';
 import { notifyUsersMobile, notifyRolesMobile } from '@/src/lib/expoPush';
 
 export async function PUT(
@@ -50,6 +51,8 @@ export async function PUT(
     const isAdmin = role === UserRole.ADMIN;
     const isSupervisor = role === UserRole.SUPERVISOR || role === UserRole.AMIR || role === UserRole.KANIT_SORUMLU || role === UserRole.RAPORTOR;
     const isMaliIsler = role === UserRole.MALI_ISLER;
+
+    const stageLabel = requestItem.status === 'pending_supervisor' ? '1. Aşama' : '2. Aşama';
 
     // 1. AŞAMA: SUPERVISOR ONAYI
     if (requestItem.status === 'pending_supervisor') {
@@ -115,6 +118,22 @@ export async function PUT(
     }
 
     await requestItem.save();
+
+    // Denetim logu (hata işlemi bozmaz)
+    try {
+      await MaterialRequestLog.create({
+        batchId: requestItem.batchId || '',
+        requestId: requestItem._id,
+        user: isValidUserId ? user.id : undefined,
+        userName: dbUser?.name || user.name || 'Kullanıcı',
+        userEmail: dbUser?.email || (user as any).email || 'kullanici@yuksekihtisas.edu.tr',
+        userRole: role || 'user',
+        action: action === 'approve' ? 'REVIEW_APPROVE' : 'REVIEW_REJECT',
+        actionDetails: `${stageLabel} ${action === 'approve' ? 'onaylandı' : 'reddedildi'} (yeni durum: ${requestItem.status})${note ? ` — Not: ${String(note).trim()}` : ''}`,
+      });
+    } catch (logErr) {
+      console.warn('Status action log record error:', logErr);
+    }
 
     // Mobil bildirim (hata işlemi bozmaz)
     const batch = requestItem.batchId || String(requestItem._id);

@@ -105,6 +105,9 @@ export async function POST(req: NextRequest) {
         await MaterialRequestLog.create({
           batchId,
           user: isValidUserId ? user.id : undefined,
+          userName: dbUser?.name || user.name || 'Kullanıcı',
+          userEmail: dbUser?.email || (user as any).email || 'kullanici@yuksekihtisas.edu.tr',
+          userRole: role || 'user',
           action: action === 'approve' ? 'REVIEW_APPROVE' : 'REVIEW_REJECT',
           actionDetails: `Toplu İşlem: ${updatedCount} adet malzeme ${action === 'approve' ? 'toplu olarak onaylandı' : 'toplu olarak reddedildi'}`
         });

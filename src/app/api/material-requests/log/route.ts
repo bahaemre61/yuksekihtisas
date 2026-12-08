@@ -3,7 +3,16 @@ import mongoose from 'mongoose';
 import connectToDatabase from '@/src/lib/db';
 import { getAuthenticatedUser } from '@/src/lib/auth';
 import MaterialRequestLog from '@/src/lib/models/MaterialRequestLog';
-import User from '@/src/lib/models/User';
+import User, { UserRole } from '@/src/lib/models/User';
+
+const LOG_VIEWER_ROLES: string[] = [
+  UserRole.ADMIN,
+  UserRole.SUPERVISOR,
+  UserRole.AMIR,
+  UserRole.KANIT_SORUMLU,
+  UserRole.RAPORTOR,
+  UserRole.MALI_ISLER,
+];
 
 export async function GET(req: NextRequest) {
   try {
@@ -16,6 +25,19 @@ export async function GET(req: NextRequest) {
     const batchId = searchParams.get('batchId');
 
     await connectToDatabase();
+
+    // Loglar kişisel veri içerir: yalnızca talepleri inceleyen roller görebilir.
+    let role: string | undefined = user.role;
+    if (user.id && mongoose.Types.ObjectId.isValid(user.id)) {
+      const dbUser = await User.findById(user.id).select('role isActive').lean<{ role?: string; isActive?: boolean }>();
+      if (!dbUser || dbUser.isActive === false) {
+        return NextResponse.json({ msg: 'Yetkisiz erişim' }, { status: 401 });
+      }
+      role = dbUser.role || role;
+    }
+    if (!role || !LOG_VIEWER_ROLES.includes(role)) {
+      return NextResponse.json({ msg: 'Logları görüntüleme yetkiniz yok.' }, { status: 403 });
+    }
 
     const query: any = {};
     if (batchId) {
