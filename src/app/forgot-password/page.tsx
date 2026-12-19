@@ -1,67 +1,26 @@
-'use client'; 
+'use client';
 
-import { useState } from 'react';
 import Image from 'next/image';
-import axios from 'axios';
-import Link from 'next/link';
-import uniLogo from '../login/yuksekihtisasuni-logo.png'; 
+import { useRouter } from 'next/navigation';
+import uniLogo from '../login/yuksekihtisasuni-logo.png';
+import ForgotPasswordForm from '@/src/components/auth/ForgotPasswordForm';
+import LoginHero from '@/src/components/auth/LoginHero';
 
-
-
+// Eski /forgot-password bağlantıları için; login sayfası artık aynı formu URL değiştirmeden gösteriyor.
 export default function ForgotPasswordPage() {
-    const [email, setEmail] = useState('');
-    const [message, setMessage] = useState('');
-    const [error, setError] = useState('');
-    const [loading, setLoading] = useState(false);
-
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setLoading(true);
-        setMessage('');
-        setError('');
-
-        try{
-            const res = await axios.post('/api/auth/forget-password', {email});
-            setMessage(res.data.msg);
-        }catch (err:any){
-            setError(err.response?.data?.msg || 'Bir hata oluştu.');
-        }finally{
-            setLoading(false);
-        }
-    };
-
-    return(
-        <div className='flex min-h-screen items-center justify-center bg-gray-100 px-4'>
-            <div className='w-full max-w-md bg-white p-8 rounded-lg shadow-md'>
-            <div>
-          <Image
-            src={uniLogo} 
-            alt="Logo"
-            width={180} 
-            height={180} 
-            className="mx-auto" 
-          />
+  const router = useRouter();
+  return (
+    <div className="flex min-h-screen items-center justify-center gap-16 bg-base-200 px-4 py-12">
+      <div className="w-full max-w-[400px] rounded-2xl border border-base-300 bg-base-100 p-8 shadow-xl shadow-primary/5 sm:p-10">
+        <div className="mb-7 flex items-center gap-3">
+          <Image src={uniLogo} alt="" width={40} height={40} className="size-10" priority />
+          <span className="text-[17px] font-semibold text-base-content">Yüksek İhtisas Üniversitesi</span>
         </div>
-                <h2 className='text-2xl font-bold text-center mb-6 text-gray-600'>Şifremi Unuttum?</h2>
-                {message && <div className='bg-green-100 text-green-700 p-3 rounded mb-4'>{message}</div>}
-                {error && <div className='bg-red-100 text-red-700 p-3 rounded mb-4'>{error}</div>}
-                <form onSubmit={handleSubmit} className='space-y-4'>
-                    <div>
-                        <label className='block text-sm font-medium text-gray-700'>E-posta Adresi</label>
-                        <input
-                        type='email' required
-                        value={email} onChange={(e) => setEmail(e.target.value)}
-                        className='mt-1 w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500'
-                        />
-                    </div>
-                    <button
-                        type='submit' disabled={loading}
-                        className='w-full bg-blue-600 text-white py-2 rounded hover:bg-blue-700 disabled:bg-gray-400 transition'
-                        >
-                            {loading ? 'Gönderiliyor...' : 'Sıfırlama Bağlantısı Gönder'}
-                    </button>
-                </form>
-            </div>
-        </div>
-    );
+        <ForgotPasswordForm onBack={() => router.push('/login')} />
+      </div>
+      <div className="hidden w-[520px] shrink-0 rounded-[28px] bg-[#eef2f9] p-10 lg:block">
+        <LoginHero />
+      </div>
+    </div>
+  );
 }

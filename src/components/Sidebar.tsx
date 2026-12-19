@@ -213,7 +213,7 @@ export default function Sidebar({ isMobileMenuOpen, setIsMobileMenuOpen }: {
             <TechNotificationStatus />
             <div className="flex items-center justify-between mt-2.5">
               <p className="text-[11px] font-semibold text-base-content/50">Teknik Servis Hattı</p>
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-600">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-success">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Aktif
               </span>
             </div>
@@ -224,7 +224,7 @@ export default function Sidebar({ isMobileMenuOpen, setIsMobileMenuOpen }: {
             <DriverNotificationStatus />
             <div className="flex items-center justify-between mt-2.5">
               <p className="text-[11px] font-semibold text-base-content/50">Durumunuz</p>
-              <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold ${user.driverStatus === 'available' ? 'text-emerald-600' : 'text-rose-600'}`}>
+              <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold ${user.driverStatus === 'available' ? 'text-success' : 'text-error'}`}>
                 <span className={`h-1.5 w-1.5 rounded-full ${user.driverStatus === 'available' ? 'bg-emerald-500' : 'bg-rose-500'}`} />
                 {user.driverStatus === 'available' ? 'Uygun' : 'Meşgul'}
               </span>

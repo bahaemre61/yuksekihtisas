@@ -10,6 +10,7 @@ import {
     EyeSlashIcon 
 } from '@heroicons/react/24/outline';
 import CancelReasonDialog from '@/src/components/ui/CancelReasonDialog';
+import { StatusBadge as UiStatusBadge, requestStatusKey } from '@/src/components/ui';
 
 enum RequestStatus {
     PENDING = 'pending',
@@ -165,15 +166,6 @@ export default function AdminDashboardPage() {
         return reqDate < today;
     };
 
-    const getStatusColor = (status: string) => {
-        switch (status) {
-            case 'pending': return 'bg-warning/20 text-warning border-warning/30';
-            case 'assigned': return 'bg-info/20 text-info border-info/30';
-            case 'completed': return 'bg-success/20 text-success border-success/30';
-            case 'cancelled': return 'bg-error/20 text-error border-error/30';
-            default: return 'bg-base-200 text-base-content border-base-300';
-        }
-    };
 
     return (
         <div className="bg-base-100 shadow-sm rounded-lg overflow-hidden border border-base-200">
@@ -275,9 +267,7 @@ export default function AdminDashboardPage() {
                                             {new Date(req.endTime).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}
                                         </td>   
                                         <td className="px-6 py-4 whitespace-nowrap">
-                                            <span className={`px-2.5 py-0.5 inline-flex text-[10px] leading-5 font-bold rounded-full border ${getStatusColor(req.status)}`}>
-                                                {req.status.toUpperCase()}
-                                            </span>
+                                            <UiStatusBadge status={requestStatusKey(req.status)} size="sm" />
                                             {req.status === 'cancelled' && req.cancelReason && (
                                                 <div className="mt-1 max-w-[180px] truncate text-[11px] text-error" title={req.cancelReason}>
                                                     Neden: {req.cancelReason}

@@ -3,6 +3,7 @@
 import { useEffect, useState, useMemo } from 'react';
 import axios from 'axios';
 import { TrashIcon, EyeIcon, EyeSlashIcon, PencilSquareIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { StatusBadge as UiStatusBadge, requestStatusKey } from '@/src/components/ui';
 
 enum RequestStatus {
   PENDING = 'pending',
@@ -35,22 +36,9 @@ interface IVehicleRequest {
   cancelledAt?: string;
 }
 
-const StatusBadge = ({ status }: { status: RequestStatus }) => {
-  let colorClass = '';
-  let text = status.toUpperCase();
-
-  switch (status) {
-    case RequestStatus.PENDING: colorClass = 'bg-warning/20 text-warning'; text = 'Beklemede'; break;
-    case RequestStatus.ASSIGNED: colorClass = 'bg-info/20 text-info'; text = 'Atandı'; break;
-    case RequestStatus.COMPLETED: colorClass = 'bg-success/20 text-success'; text = 'Tamamlandı'; break;
-    case RequestStatus.CANCELLED: colorClass = 'bg-error/20 text-error'; text = 'İptal Edildi'; break;
-  }
-  return (
-    <span className={`px-3 py-1 inline-flex text-xs font-semibold rounded-full ${colorClass}`}>
-      {text}
-    </span>
-  );
-};
+const StatusBadge = ({ status }: { status: RequestStatus }) => (
+  <UiStatusBadge status={requestStatusKey(status)}>{requestStatusKey(status) ? undefined : status}</UiStatusBadge>
+);
 
 const formatTRDate = (dateString: string) => {
   return new Date(dateString).toLocaleString('tr-TR', { day: '2-digit', month: 'long', hour: '2-digit', minute: '2-digit' });

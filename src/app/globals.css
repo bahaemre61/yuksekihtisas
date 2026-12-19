@@ -1,4 +1,224 @@
 @import "tailwindcss";
 @plugin "daisyui" {
-  themes: light, dark, corporate --default, business;
+  themes: light, dark, business; /* "corporate" aşağıda kurumsal palet ile tanımlı */
+}
+
+/*
+ * Varsayılan "corporate" teması Figma kurumsal paletiyle yeniden tanımlandı.
+ * Tema adı korunduğu için ayarlar sayfası / header tema geçişi aynen çalışır;
+ * bg-primary, btn-primary, text-success vb. tüm daisyUI sınıfları yeni renkleri alır.
+ */
+@plugin "daisyui/theme" {
+  name: "corporate";
+  default: true;
+  color-scheme: light;
+  --color-base-100: #ffffff;
+  --color-base-200: #f8fafc;
+  --color-base-300: #e2e8f0;
+  --color-base-content: #0f172a;
+  --color-primary: #1d3b7a;
+  --color-primary-content: #ffffff;
+  --color-secondary: #9e1b32;
+  --color-secondary-content: #ffffff;
+  --color-accent: #075985;
+  --color-accent-content: #ffffff;
+  --color-neutral: #0f172a;
+  --color-neutral-content: #ffffff;
+  --color-info: #075985;
+  --color-info-content: #ffffff;
+  --color-success: #065f46;
+  --color-success-content: #ffffff;
+  --color-warning: #92400e;
+  --color-warning-content: #ffffff;
+  --color-error: #9f1239;
+  --color-error-content: #ffffff;
+  --radius-selector: 1rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.75rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+/*
+ * Yüksek İhtisas Üniversitesi — Kurumsal Portal Tasarım Sistemi (Figma: sayfa 1)
+ * Renkler WCAG 2.1 AA/AAA kontrast oranlarına göre seçilmiştir.
+ * Kullanım: bg-brand-navy, text-status-success-fg, bg-status-warning-bg, text-ds-body ...
+ */
+@theme {
+  /* Kurumsal kimlik */
+  --color-brand-navy: #1d3b7a;        /* 10.5:1 (AAA) */
+  --color-brand-navy-hover: #162e61;
+  --color-brand-navy-soft: #e8eef9;   /* ikincil buton zemini */
+  --color-brand-navy-soft-hover: #d9e3f5;
+  --color-brand-bordo: #9e1b32;       /* 7.6:1 (AAA) */
+  --color-brand-bordo-hover: #84162a;
+
+  /* Yüzeyler & metin */
+  --color-surface-page: #f8fafc;      /* Sayfa zemini */
+  --color-surface-card: #ffffff;      /* Kart yüzeyi */
+  --color-border-default: #cbd5e1;
+  --color-border-subtle: #e2e8f0;
+  --color-ink: #0f172a;               /* 17.4:1 metin */
+  --color-ink-muted: #334155;
+  --color-ink-subtle: #475569;
+  --color-focus: #2563eb;             /* 3px odak halkası */
+
+  /* Semantik durum tokenları (fg / bg / border) */
+  --color-status-success-fg: #065f46; /* 7.4:1 on #D1FAE5 */
+  --color-status-success-bg: #d1fae5;
+  --color-status-success-border: #a7f3d0;
+  --color-status-warning-fg: #78350f; /* 8.3:1 on #FEF3C7 */
+  --color-status-warning-bg: #fef3c7;
+  --color-status-warning-border: #fde68a;
+  --color-status-info-fg: #075985;    /* 6.8:1 on #E0F2FE */
+  --color-status-info-bg: #e0f2fe;
+  --color-status-info-border: #bae6fd;
+  --color-status-danger-fg: #9f1239;  /* 6.9:1 on #FFE4E6 */
+  --color-status-danger-bg: #ffe4e6;
+  --color-status-danger-border: #fecdd3;
+  --color-status-neutral-fg: #1d3b7a;
+  --color-status-neutral-bg: #eef2ff;
+  --color-status-neutral-border: #c7d2fe;
+
+  /* Tipografi skalası (Geist & Geist Mono) */
+  --text-ds-display: 28px;
+  --text-ds-display--line-height: 36px;
+  --text-ds-display--font-weight: 700;
+  --text-ds-section: 20px;
+  --text-ds-section--line-height: 28px;
+  --text-ds-section--font-weight: 600;
+  --text-ds-card: 17px;
+  --text-ds-card--line-height: 24px;
+  --text-ds-card--font-weight: 600;
+  --text-ds-body: 14px;
+  --text-ds-body--line-height: 22px;
+  --text-ds-label: 13px;
+  --text-ds-label--line-height: 18px;
+  --text-ds-label--font-weight: 600;
+  --text-ds-mono: 12px;
+  --text-ds-mono--line-height: 18px;
+  --text-ds-badge: 11px;
+  --text-ds-badge--line-height: 14px;
+}
+
+/* Yazı tipleri: next/font değişkenleri <body> üzerinde tanımlı olduğu için `inline` */
+@theme inline {
+  --font-ds: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-ds-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+/*
+ * Bileşen ayarları (Figma: Temel UI Bileşenleri & Erişilebilirlik Durumları)
+ * :where() ile özgüllük 0 → sayfalardaki Tailwind sınıfları her zaman önceliklidir,
+ * ama daisyUI'nin iç katmanlarındaki varsayılanları ezer.
+ */
+@layer base {
+  /* Klavye ile gezinmede belirgin 3px mavi odak halkası (WCAG 2.4.7) */
+  :where(a, button, summary, [role="button"], [tabindex]):focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  /* Ham form alanları (daisyUI sınıfı olmayanlar dahil): Figma odak durumu — mavi kenarlık + 3px yumuşak halka */
+  :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), select, textarea):focus-visible {
+    outline: none;
+    border-color: var(--color-focus);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-focus) 25%, transparent);
+  }
+  :where(input, select, textarea)[aria-invalid="true"] {
+    border-color: var(--color-brand-bordo);
+  }
+}
+
+@layer utilities {
+  :where(.btn):focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  /* Açık (corporate) temaya özel — koyu temalar daisyUI varsayılanlarında kalır */
+  /* Form alanları: nötr kenarlık, mavi odak + 3px yumuşak halka, bordo hata */
+  :where([data-theme="corporate"]) :where(.input, .select, .textarea) {
+    border-color: var(--color-border-default);
+  }
+  :where([data-theme="corporate"]) :where(.input, .select, .textarea):focus,
+  :where([data-theme="corporate"]) :where(.input, .select, .textarea):focus-within {
+    border-color: var(--color-focus);
+    outline: none;
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-focus) 25%, transparent);
+  }
+  :where([data-theme="corporate"]) :where(.input-error, .select-error, .textarea-error),
+  :where([data-theme="corporate"]) :where(.input-error, .select-error, .textarea-error):focus {
+    border-color: var(--color-brand-bordo);
+    box-shadow: 0 0 0 3px var(--color-status-danger-border);
+  }
+
+  /* Durum rozetleri: Figma'daki gibi açık zemin + koyu metin + ince kenarlık */
+  :where([data-theme="corporate"]) :where(.badge) {
+    font-weight: 600;
+    font-size: 0.75rem;
+    gap: 0.25rem;
+  }
+  :where([data-theme="corporate"]) :where(.badge-success) { --badge-bg: var(--color-status-success-bg); --badge-fg: var(--color-status-success-fg); border-color: var(--color-status-success-border); }
+  :where([data-theme="corporate"]) :where(.badge-warning) { --badge-bg: var(--color-status-warning-bg); --badge-fg: var(--color-status-warning-fg); border-color: var(--color-status-warning-border); }
+  :where([data-theme="corporate"]) :where(.badge-info)    { --badge-bg: var(--color-status-info-bg);    --badge-fg: var(--color-status-info-fg);    border-color: var(--color-status-info-border); }
+  :where([data-theme="corporate"]) :where(.badge-error)   { --badge-bg: var(--color-status-danger-bg);  --badge-fg: var(--color-status-danger-fg);  border-color: var(--color-status-danger-border); }
+  :where([data-theme="corporate"]) :where(.badge-primary) { --badge-bg: var(--color-status-neutral-bg); --badge-fg: var(--color-status-neutral-fg); border-color: var(--color-status-neutral-border); }
+}
+
+/* Koyu temalarda tasarım tokenlarının karşılıkları (StatusBadge / Button / TextField) */
+[data-theme="dark"],
+[data-theme="business"] {
+  --color-brand-navy-soft: color-mix(in oklab, #93b4f5 16%, transparent);
+  --color-brand-navy-soft-hover: color-mix(in oklab, #93b4f5 24%, transparent);
+  --color-surface-page: var(--color-base-200);
+  --color-surface-card: var(--color-base-100);
+  --color-border-default: color-mix(in oklab, var(--color-base-content) 25%, transparent);
+  --color-border-subtle: color-mix(in oklab, var(--color-base-content) 12%, transparent);
+  --color-ink: var(--color-base-content);
+  --color-ink-muted: color-mix(in oklab, var(--color-base-content) 80%, transparent);
+  --color-ink-subtle: color-mix(in oklab, var(--color-base-content) 62%, transparent);
+  --color-focus: #60a5fa;
+
+  --color-status-success-fg: #6ee7b7;
+  --color-status-success-bg: color-mix(in oklab, #10b981 16%, transparent);
+  --color-status-success-border: color-mix(in oklab, #10b981 35%, transparent);
+  --color-status-warning-fg: #fcd34d;
+  --color-status-warning-bg: color-mix(in oklab, #f59e0b 16%, transparent);
+  --color-status-warning-border: color-mix(in oklab, #f59e0b 35%, transparent);
+  --color-status-info-fg: #7dd3fc;
+  --color-status-info-bg: color-mix(in oklab, #0ea5e9 16%, transparent);
+  --color-status-info-border: color-mix(in oklab, #0ea5e9 35%, transparent);
+  --color-status-danger-fg: #fda4af;
+  --color-status-danger-bg: color-mix(in oklab, #f43f5e 16%, transparent);
+  --color-status-danger-border: color-mix(in oklab, #f43f5e 35%, transparent);
+  --color-status-neutral-fg: #a5b4fc;
+  --color-status-neutral-bg: color-mix(in oklab, #6366f1 16%, transparent);
+  --color-status-neutral-border: color-mix(in oklab, #6366f1 35%, transparent);
+}
+
+/* ── Login sahnesi animasyonları ───────────────────────────────── */
+@keyframes yiu-float { 0%,100% { transform: translateY(0) rotate(var(--r, 0deg)) } 50% { transform: translateY(-10px) rotate(var(--r, 0deg)) } }
+@keyframes yiu-sway { 0%,100% { transform: rotate(0deg) } 50% { transform: rotate(var(--sway, 6deg)) } }
+@keyframes yiu-bob { 0%,100% { transform: rotate(-2deg) } 50% { transform: rotate(2.5deg) } }
+@keyframes yiu-steam { 0% { transform: translateY(6px); opacity: 0 } 40% { opacity: .9 } 100% { transform: translateY(-14px); opacity: 0 } }
+@keyframes yiu-confetti { 0%,100% { transform: translateY(0) rotate(0deg) } 50% { transform: translateY(-8px) rotate(20deg) } }
+@keyframes yiu-wave-hand { 0%,60%,100% { transform: rotate(0deg) } 10%,30% { transform: rotate(16deg) } 20%,40% { transform: rotate(-8deg) } }
+@keyframes yiu-expand { from { clip-path: inset(12px 50% 12px 12px round 28px) } to { clip-path: inset(0 0 0 0 round 0) } }
+@keyframes yiu-fade-up { from { opacity: 0; transform: translateY(14px) } to { opacity: 1; transform: none } }
+
+.yiu-float { animation: yiu-float 6s ease-in-out infinite; }
+.yiu-sway { animation: yiu-sway 3.2s ease-in-out infinite; transform-box: view-box; }
+.yiu-bob { animation: yiu-bob 4s ease-in-out infinite; transform-box: view-box; transform-origin: 200px 215px; }
+.yiu-steam { animation: yiu-steam 2.6s ease-out infinite; }
+.yiu-confetti { animation: yiu-confetti 4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.yiu-wave-hand { display: inline-block; animation: yiu-wave-hand 2.4s ease-in-out infinite; transform-origin: 70% 80%; }
+.yiu-expand { animation: yiu-expand .7s cubic-bezier(.7,0,.2,1) both; }
+.yiu-fade-up { animation: yiu-fade-up .6s ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .yiu-float, .yiu-sway, .yiu-bob, .yiu-steam, .yiu-confetti, .yiu-wave-hand, .yiu-expand, .yiu-fade-up { animation: none; }
 }

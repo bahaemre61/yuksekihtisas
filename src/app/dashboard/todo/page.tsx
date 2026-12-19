@@ -44,9 +44,9 @@ const COLUMNS: { key: TaskStatus; label: string; dot: string }[] = [
 ];
 
 const PRIORITY_META: Record<TaskPriority, { label: string; cls: string; rank: number }> = {
-  high: { label: 'Yüksek', cls: 'bg-rose-50 text-rose-600 dark:bg-rose-500/15', rank: 0 },
-  medium: { label: 'Orta', cls: 'bg-amber-50 text-amber-600 dark:bg-amber-500/15', rank: 1 },
-  low: { label: 'Düşük', cls: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15', rank: 2 }
+  high: { label: 'Yüksek', cls: 'bg-status-danger-bg text-status-danger-fg', rank: 0 },
+  medium: { label: 'Orta', cls: 'bg-status-warning-bg text-status-warning-fg', rank: 1 },
+  low: { label: 'Düşük', cls: 'bg-status-success-bg text-status-success-fg', rank: 2 }
 };
 
 const initials = (name: string) =>

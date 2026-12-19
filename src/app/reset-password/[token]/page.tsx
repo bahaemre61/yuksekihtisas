@@ -42,8 +42,8 @@ export default function ResetPasswordPage({params}: {params: Promise<{token: str
     };
 
     return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-100 px-4">
-      <div className="w-full max-w-md bg-white p-8 rounded-lg shadow-md">
+    <div className="flex min-h-screen items-center justify-center bg-base-200 px-4">
+      <div className="w-full max-w-md bg-base-100 border border-base-300 p-8 rounded-xl shadow-md">
         <div>
           <Image
             src={uniLogo} 
@@ -53,32 +53,32 @@ export default function ResetPasswordPage({params}: {params: Promise<{token: str
             className="mx-auto" 
           />
         </div>
-        <h2 className="text-2xl font-bold text-center mb-6 text-gray-800">Yeni Şifre Belirle</h2>
+        <h2 className="text-2xl font-bold text-center mb-6 text-base-content">Yeni Şifre Belirle</h2>
 
-        {message && <div className="bg-green-100 text-green-700 p-3 rounded mb-4">{message}</div>}
-        {error && <div className="bg-red-100 text-red-700 p-3 rounded mb-4">{error}</div>}
+        {message && <div className="bg-status-success-bg text-status-success-fg border border-status-success-border p-3 rounded mb-4">{message}</div>}
+        {error && <div className="bg-status-danger-bg text-status-danger-fg border border-status-danger-border p-3 rounded mb-4">{error}</div>}
 
         {!message && (
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700">Yeni Şifre</label>
+              <label className="block text-sm font-medium text-base-content/80">Yeni Şifre</label>
               <input 
                 type="password" required 
                 value={newPassword} onChange={(e) => setNewPassword(e.target.value)}
-                className="mt-1 w-full p-2 border border-gray-300 rounded focus:ring-2 focus:blue-500"
+                className="mt-1 w-full p-2 bg-base-100 text-base-content border border-base-300 rounded-lg focus:outline-none focus:border-focus focus:ring-[3px] focus:ring-focus/25"
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700">Şifre Tekrar</label>
+              <label className="block text-sm font-medium text-base-content/80">Şifre Tekrar</label>
               <input 
                 type="password" required 
                 value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)}
-                className="mt-1 w-full p-2 border border-gray-300 rounded focus:ring-2 focus:blue-500"
+                className="mt-1 w-full p-2 bg-base-100 text-base-content border border-base-300 rounded-lg focus:outline-none focus:border-focus focus:ring-[3px] focus:ring-focus/25"
               />
             </div>
             <button 
               type="submit" disabled={loading}
-              className="w-full bg-green-600 text-white py-2 rounded hover:bg-green-700 disabled:bg-gray-400 transition"
+              className="w-full bg-primary text-primary-content font-semibold py-2.5 rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition"
             >
               {loading ? 'Güncelleniyor...' : 'Şifreyi Güncelle'}
             </button>

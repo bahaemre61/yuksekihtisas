@@ -3,6 +3,7 @@
 import { useEffect, useState, useMemo } from 'react';
 import axios from 'axios';
 import { TrashIcon, PencilSquareIcon, XMarkIcon, EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
+import { StatusBadge as UiStatusBadge, requestStatusKey } from '@/src/components/ui';
 
 enum RequestStatus {
   PENDING = 'pending',
@@ -24,45 +25,15 @@ interface ITechnicalRequest {
   technicalStaff?: { _id: string, name: string, title?: string }[];
 }
 
-const StatusBadge = ({ status }: { status: RequestStatus }) => {
-  let colorClass = '';
-  let text = status.toUpperCase();
-
-  switch (status) {
-    case RequestStatus.PENDING:
-      colorClass = 'bg-yellow-100 text-yellow-800';
-      text = 'Beklemede';
-      break;
-    case RequestStatus.ASSIGNED:
-      colorClass = 'bg-blue-100 text-blue-800';
-      text = 'İşleme Alındı';
-      break;
-    case RequestStatus.COMPLETED:
-      colorClass = 'bg-green-100 text-green-800';
-      text = 'Tamamlandı';
-      break;
-    case RequestStatus.CANCELLED:
-      colorClass = 'bg-red-100 text-red-800';
-      text = 'İptal Edildi';
-      break;
-  }
-  return (
-    <span className={`px-3 py-1 inline-flex text-xs font-semibold rounded-full ${colorClass}`}>
-      {text}
-    </span>
-  );
-};
+const StatusBadge = ({ status }: { status: RequestStatus }) => (
+  <UiStatusBadge status={requestStatusKey(status)}>{requestStatusKey(status) ? undefined : status}</UiStatusBadge>
+);
 
 const PriorityBadge = ({ priority }: { priority: string }) => {
-  let color = 'bg-base-200 text-base-content';
-  let label = 'Normal';
-
-  if (priority === 'HIGH') { color = 'bg-red-100 text-red-800'; label = 'ACİL'; }
-  else if (priority === 'MEDIUM') { color = 'bg-orange-100 text-orange-800'; label = 'Orta'; }
-  else { color = 'bg-green-100 text-green-800'; label = 'Düşük'; }
-
-  return <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded border ${color}`}>{label}</span>;
-}
+  if (priority === 'HIGH') return <UiStatusBadge status="acil" size="sm">ACİL</UiStatusBadge>;
+  if (priority === 'MEDIUM') return <UiStatusBadge tone="warning" icon={null} size="sm">Orta</UiStatusBadge>;
+  return <UiStatusBadge tone="success" icon={null} size="sm">Düşük</UiStatusBadge>;
+};
 
 const formatTRDate = (dateString : string) =>{
   return new Date(dateString).toLocaleString('tr-TR',{
@@ -214,7 +185,7 @@ export default function MyRequestsPage() {
   if (loading) {
     return (
       <div className="flex justify-center items-center h-64">
-        <svg className="h-8 w-8 animate-spin text-orange-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+        <svg className="h-8 w-8 animate-spin text-primary" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
             <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
             <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
         </svg>
@@ -224,8 +195,8 @@ export default function MyRequestsPage() {
 
   if (error) {
      return (
-       <div className="rounded-md bg-red-100 p-4 border border-red-300">
-         <p className="text-sm font-medium text-red-700">{error}</p>
+       <div className="rounded-md bg-status-danger-bg p-4 border border-status-danger-border">
+         <p className="text-sm font-medium text-status-danger-fg">{error}</p>
        </div>
      );
   }
@@ -302,14 +273,14 @@ export default function MyRequestsPage() {
                     <div className="mt-3 flex items-center justify-end sm:justify-start gap-2">
                       <button 
                         onClick={() => openEditModal(req)}
-                        className='text-primary hover:text-blue-800 transition-colors p-1'
+                        className='text-primary hover:text-brand-navy-hover transition-colors p-1'
                         title="Düzenle"
                       >
                         <PencilSquareIcon className='h-5 w-5' />
                       </button>
                       <button 
                         onClick={() => handleCancel(req._id)}
-                        className='text-red-600 hover:text-red-800 transition-colors p-1'
+                        className='text-error hover:text-brand-bordo-hover transition-colors p-1'
                         title="İptal Et"
                       >
                         <TrashIcon className='h-5 w-5' />
@@ -344,7 +315,7 @@ export default function MyRequestsPage() {
                   required
                   value={editFormData.title} 
                   onChange={handleInputChange}
-                  className="w-full border border-base-300 rounded-md p-2 text-sm focus:ring-blue-500 focus:border-blue-500"
+                  className="w-full border border-base-300 rounded-md p-2 text-sm focus:ring-focus focus:border-focus"
                 />
               </div>
               
@@ -356,7 +327,7 @@ export default function MyRequestsPage() {
                   rows={3}
                   value={editFormData.description} 
                   onChange={handleInputChange}
-                  className="w-full border border-base-300 rounded-md p-2 text-sm focus:ring-blue-500 focus:border-blue-500"
+                  className="w-full border border-base-300 rounded-md p-2 text-sm focus:ring-focus focus:border-focus"
                 />
               </div>
 
@@ -367,7 +338,7 @@ export default function MyRequestsPage() {
                   value={editFormData.location} 
                   onChange={handleInputChange} 
                   required 
-                  className="w-full border border-base-300 rounded-md p-2 text-sm focus:ring-blue-500 focus:border-blue-500"
+                  className="w-full border border-base-300 rounded-md p-2 text-sm focus:ring-focus focus:border-focus"
                 >
                   <option value="">{locationsLoading ? 'Yükleniyor...' : 'Seçiniz'}</option>
                   {locations.map((loc, index) => <option key={index} value={loc}>{loc}</option>)}
@@ -380,7 +351,7 @@ export default function MyRequestsPage() {
                     value={editFormData.customLocation} 
                     onChange={handleInputChange}
                     placeholder="Lütfen konumu belirtin..." 
-                    className="mt-2 block w-full rounded-md border border-base-300 px-4 py-2 text-sm outline-none focus:ring-blue-500" 
+                    className="mt-2 block w-full rounded-md border border-base-300 px-4 py-2 text-sm outline-none focus:ring-focus" 
                     required 
                   />
                 )}
@@ -392,7 +363,7 @@ export default function MyRequestsPage() {
                   name="priority"
                   value={editFormData.priority}
                   onChange={handleInputChange}
-                  className="w-full border border-base-300 rounded-md p-2 text-sm focus:ring-blue-500 focus:border-blue-500"
+                  className="w-full border border-base-300 rounded-md p-2 text-sm focus:ring-focus focus:border-focus"
                 >
                   <option value="LOW">Düşük</option>
                   <option value="MEDIUM">Orta</option>
@@ -412,7 +383,7 @@ export default function MyRequestsPage() {
                 <button 
                   type="submit" 
                   disabled={isSubmitting}
-                  className="px-4 py-2 text-sm font-medium text-primary-content bg-primary border border-transparent rounded-md shadow-sm hover:brightness-90 disabled:bg-blue-400"
+                  className="px-4 py-2 text-sm font-medium text-primary-content bg-primary border border-transparent rounded-md shadow-sm hover:brightness-90 disabled:opacity-50"
                 >
                   {isSubmitting ? 'Kaydediliyor...' : 'Kaydet'}
                 </button>

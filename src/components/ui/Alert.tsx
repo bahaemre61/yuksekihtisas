@@ -4,12 +4,12 @@ import React, { useState } from 'react';
 
 export type AlertVariant = 'success' | 'error' | 'warning' | 'info';
 
-// "Material Dashboard" referansındaki gradyanlı, kapatılabilir basit bildirim çubuğu
-const VARIANT_GRADIENTS: Record<AlertVariant, string> = {
-  success: 'linear-gradient(195deg, #66bb6a, #43a047)',
-  error: 'linear-gradient(195deg, #ef5350, #e53935)',
-  warning: 'linear-gradient(195deg, #ffa726, #fb8c00)',
-  info: 'linear-gradient(195deg, #49a3f1, #1a73e8)'
+// Figma tasarım sistemi: açık zemin + koyu metin + ince kenarlık (WCAG AA+)
+const VARIANT_CLASSES: Record<AlertVariant, string> = {
+  success: 'bg-status-success-bg text-status-success-fg border-status-success-border',
+  error: 'bg-status-danger-bg text-status-danger-fg border-status-danger-border',
+  warning: 'bg-status-warning-bg text-status-warning-fg border-status-warning-border',
+  info: 'bg-status-info-bg text-status-info-fg border-status-info-border'
 };
 
 export default function Alert({
@@ -26,8 +26,7 @@ export default function Alert({
 
   return (
     <div
-      className="relative flex items-center justify-between gap-3 rounded-md py-3 pl-4 pr-10 text-sm font-semibold text-white"
-      style={{ backgroundImage: VARIANT_GRADIENTS[variant] }}
+      className={`relative flex items-center justify-between gap-3 rounded-lg border py-3 pl-4 pr-10 text-sm font-semibold ${VARIANT_CLASSES[variant]}`}
       role="alert"
     >
       <span>{children}</span>
@@ -38,7 +37,7 @@ export default function Alert({
           setDismissed(true);
           onClose?.();
         }}
-        className="absolute right-3 top-1/2 -translate-y-1/2 text-white/80 hover:text-white text-lg leading-none"
+        className="absolute right-3 top-1/2 -translate-y-1/2 opacity-70 hover:opacity-100 text-lg leading-none"
       >
         &times;
       </button>

@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import Link from 'next/link';
 import axios from 'axios';
 import { useTheme } from 'next-themes';
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react';
@@ -10,9 +11,9 @@ import {
     Bars3Icon,
     BellIcon,
     ChevronDownIcon,
+    CheckCircleIcon,
     MoonIcon,
     SunIcon,
-    UserCircleIcon
 } from "@heroicons/react/24/outline";
 import { enablePush, getPushState, type PushState } from '@/src/lib/pushClient';
 
@@ -23,9 +24,55 @@ const BELL_TITLES: Record<PushState, string> = {
     active: 'Anlık bildirimler açık'
 };
 
+// Üst çubuktaki konum yolu için sayfa adları (en uzun eşleşen yol kullanılır)
+const PAGE_LABELS: Record<string, string> = {
+    '/dashboard': 'Ana Sayfa',
+    '/dashboard/talep-olustur': 'Yeni Talep Oluştur',
+    '/dashboard/taleplerim': 'Araç Taleplerim',
+    '/dashboard/tekniktaleplerim': 'Teknik Taleplerim',
+    '/dashboard/malzemetalepleri': 'Malzeme Taleplerim',
+    '/dashboard/yigin': 'Araç Talep Yığını',
+    '/dashboard/teknikyigin': 'Teknik Talepler',
+    '/dashboard/bilgiislemyigin': 'Bilgi İşlem Talepleri',
+    '/dashboard/dokumanlar': 'Dökümanlar',
+    '/dashboard/duyurular': 'Duyurular',
+    '/dashboard/yemek': 'Yemek Menüsü',
+    '/dashboard/gorevlerim': 'Görevlerim',
+    '/dashboard/teknikgorevlerim': 'Görevlerim',
+    '/dashboard/kart-basim': 'Kart Basım',
+    '/dashboard/admin': 'Yönetim Paneli',
+    '/dashboard/kullanicilar': 'Kullanıcılar',
+    '/dashboard/toplantilar': 'Toplantılar',
+    '/dashboard/ayarlar': 'Ayarlar',
+    '/dashboard/formlar': 'Formlar',
+    '/dashboard/formlar/kurumsal-risk': 'Kurumsal Risk',
+    '/dashboard/todo': 'Yapılacaklar',
+};
+
+function pageLabel(pathname: string) {
+    let best = '';
+    for (const key of Object.keys(PAGE_LABELS)) {
+        if ((pathname === key || pathname.startsWith(key + '/')) && key.length > best.length) best = key;
+    }
+    return best ? PAGE_LABELS[best] : '';
+}
+
+function initials(name: string) {
+    return name
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((p) => p[0])
+        .slice(0, 2)
+        .join('')
+        .toLocaleUpperCase('tr-TR');
+}
+
 export default function Header({ setIsMobileMenuOpen }: { setIsMobileMenuOpen: (isOpen: boolean) => void }) {
     const { theme, setTheme } = useTheme();
     const router = useRouter();
+    const pathname = usePathname() || '';
+    const current = pageLabel(pathname);
     const [mounted, setMounted] = useState(false);
     const [userName, setUserName] = useState('');
     const [pushState, setPushState] = useState<PushState>('unsupported');
@@ -84,59 +131,81 @@ export default function Header({ setIsMobileMenuOpen }: { setIsMobileMenuOpen: (
     const bellClickable = pushState === 'inactive' && !pushBusy;
 
     return (
-        <div className="sticky top-0 z-10 shrink-0 flex items-center justify-between h-16 bg-base-100 border-b border-base-200 px-4">
-            <button
-                type="button"
-                className="text-base-content/60 hover:text-base-content focus:outline-none md:hidden"
-                onClick={() => setIsMobileMenuOpen(true)}
-            >
-                <Bars3Icon className="h-6 w-6" />
-            </button>
+        <div className="sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-base-300 bg-base-100 px-4 sm:px-6">
+            <div className="flex min-w-0 items-center gap-3">
+                <button
+                    type="button"
+                    className="text-base-content/60 hover:text-base-content md:hidden"
+                    onClick={() => setIsMobileMenuOpen(true)}
+                    aria-label="Menüyü aç"
+                >
+                    <Bars3Icon className="h-6 w-6" />
+                </button>
 
-            <div className="flex-1" />
+                <nav aria-label="Konum" className="hidden min-w-0 sm:block">
+                    <ol className="flex items-center gap-1.5 text-[13px] text-base-content/60">
+                        <li>
+                            <Link href="/dashboard" className="hover:text-base-content">Portal</Link>
+                        </li>
+                        {current && (
+                            <>
+                                <li aria-hidden>/</li>
+                                <li aria-current="page" className="truncate font-medium text-base-content/80">{current}</li>
+                            </>
+                        )}
+                    </ol>
+                </nav>
+            </div>
 
             <div className="flex items-center gap-2">
                 {mounted && (
                     <button
                         type="button"
                         onClick={() => setTheme(isDark ? 'corporate' : 'dark')}
-                        className="h-9 w-9 flex items-center justify-center rounded-lg text-base-content/60 hover:bg-base-200 hover:text-base-content transition-colors"
+                        className="flex size-9 items-center justify-center rounded-lg border border-base-300 text-base-content/70 transition-colors hover:bg-base-200 hover:text-base-content"
                         title={isDark ? 'Açık Temaya Geç' : 'Koyu Temaya Geç'}
                         aria-label={isDark ? 'Açık Temaya Geç' : 'Koyu Temaya Geç'}
                     >
-                        {isDark ? <SunIcon className="h-5 w-5" /> : <MoonIcon className="h-5 w-5" />}
+                        {isDark ? <SunIcon className="size-[18px]" /> : <MoonIcon className="size-[18px]" />}
                     </button>
                 )}
 
-                <button
-                    type="button"
-                    onClick={handleEnablePush}
-                    disabled={!bellClickable}
-                    className={`relative h-9 w-9 flex items-center justify-center rounded-lg transition-colors ${
-                        bellClickable
-                            ? 'text-base-content/60 hover:bg-base-200 hover:text-base-content'
-                            : pushState === 'active'
-                                ? 'text-base-content/70 cursor-default'
-                                : 'text-base-content/30 cursor-not-allowed'
-                    }`}
-                    title={pushBusy ? 'Bildirim açılıyor...' : BELL_TITLES[pushState]}
-                    aria-label={BELL_TITLES[pushState]}
-                >
-                    <BellIcon className="h-5 w-5" />
-                    {pushState === 'active' && (
-                        <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-base-100" />
-                    )}
-                </button>
+                {pushState === 'active' ? (
+                    <span
+                        className="hidden h-7 items-center gap-1 rounded-full border border-status-success-border bg-status-success-bg px-2.5 text-[11.5px] font-semibold text-status-success-fg sm:inline-flex"
+                        title={BELL_TITLES.active}
+                    >
+                        <CheckCircleIcon className="size-3.5" aria-hidden /> Bildirimler Açık
+                    </span>
+                ) : (
+                    <button
+                        type="button"
+                        onClick={handleEnablePush}
+                        disabled={!bellClickable}
+                        className={`flex h-9 items-center gap-1.5 rounded-lg border border-base-300 px-2.5 text-[12px] font-semibold transition-colors ${
+                            bellClickable
+                                ? 'text-base-content/70 hover:bg-base-200 hover:text-base-content'
+                                : 'cursor-not-allowed text-base-content/35'
+                        }`}
+                        title={pushBusy ? 'Bildirim açılıyor...' : BELL_TITLES[pushState]}
+                        aria-label={BELL_TITLES[pushState]}
+                    >
+                        <BellIcon className="size-[18px]" />
+                        {bellClickable && <span className="hidden sm:inline">Bildirimleri Aç</span>}
+                    </button>
+                )}
 
                 <Menu as="div" className="relative">
-                    <MenuButton className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-base-200 transition-colors focus:outline-none">
-                        <UserCircleIcon className="h-8 w-8 text-base-content/40 shrink-0" />
-                        <span className="hidden sm:block max-w-40 truncate text-sm font-medium text-base-content">
+                    <MenuButton className="flex items-center gap-2 rounded-full border border-base-300 bg-base-200/60 py-1 pl-1 pr-2.5 transition-colors hover:bg-base-200">
+                        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary text-[11px] font-bold text-primary-content" aria-hidden>
+                            {initials(userName) || '?'}
+                        </span>
+                        <span className="hidden max-w-40 truncate text-[13px] font-semibold text-base-content sm:block">
                             {userName || '...'}
                         </span>
-                        <ChevronDownIcon className="h-4 w-4 text-base-content/50" />
+                        <ChevronDownIcon className="size-3.5 text-base-content/50" />
                     </MenuButton>
-                    <MenuItems className="absolute right-0 mt-2 w-48 origin-top-right rounded-xl border border-base-200 bg-base-100 p-1.5 shadow-lg focus:outline-none">
+                    <MenuItems className="absolute right-0 mt-2 w-48 origin-top-right rounded-xl border border-base-300 bg-base-100 p-1.5 shadow-lg focus:outline-none">
                         <MenuItem>
                             <button
                                 type="button"
@@ -151,5 +220,5 @@ export default function Header({ setIsMobileMenuOpen }: { setIsMobileMenuOpen: (
                 </Menu>
             </div>
         </div>
-    )
+    );
 }

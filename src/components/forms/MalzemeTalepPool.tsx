@@ -25,6 +25,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { IUser } from './MalzemeTalepForm';
 import Alert from '@/src/components/ui/Alert';
+import { StatusBadge as UiStatusBadge } from '@/src/components/ui';
 
 export interface IMaterialRequestData {
   _id: string;
@@ -1000,29 +1001,29 @@ export default function MalzemeTalepPool({
                             {/* Durum */}
                             <td className={`${cell} whitespace-nowrap`}>
                               {batch.status === 'pending_supervisor' && (
-                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-600 dark:bg-amber-500/15">
+                                <UiStatusBadge tone="warning" icon={null}>
                                   1. Aşama Bekliyor
-                                </span>
+                                </UiStatusBadge>
                               )}
                               {batch.status === 'pending_mali_isler' && (
-                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-50 text-sky-600 dark:bg-sky-500/15">
+                                <UiStatusBadge tone="info" icon={null}>
                                   2. Aşama (Satın Alma) Bekliyor
-                                </span>
+                                </UiStatusBadge>
                               )}
                               {batch.status === 'partially_delivered' && (
-                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15">
+                                <UiStatusBadge tone="neutral" icon={null}>
                                   Kısmi Verildi (Satın Alınıyor)
-                                </span>
+                                </UiStatusBadge>
                               )}
                               {batch.status === 'approved' && (
-                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15">
+                                <UiStatusBadge tone="success" icon={null}>
                                   Tamamlandı (Teslim Edildi)
-                                </span>
+                                </UiStatusBadge>
                               )}
                               {batch.status === 'rejected' && (
-                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-50 text-rose-600 dark:bg-rose-500/15">
+                                <UiStatusBadge tone="danger" icon={null}>
                                   Reddedildi
-                                </span>
+                                </UiStatusBadge>
                               )}
                             </td>
 
@@ -1030,13 +1031,13 @@ export default function MalzemeTalepPool({
                             <td className={`${cell} whitespace-nowrap`}>
                               <div className="space-y-1 text-xs">
                                 {isCurrentlyInspected ? (
-                                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full font-medium bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15">
+                                  <UiStatusBadge tone="neutral" icon={null}>
                                     İnceleyen: {lastInspectorName}
-                                  </span>
+                                  </UiStatusBadge>
                                 ) : isReleased ? (
-                                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full font-medium bg-amber-50 text-amber-600 dark:bg-amber-500/15">
+                                  <UiStatusBadge tone="warning" icon={null}>
                                     Bırakıldı ({lastInspectorName})
-                                  </span>
+                                  </UiStatusBadge>
                                 ) : (
                                   <span className="inline-flex items-center px-2.5 py-0.5 rounded-full font-medium bg-base-200 text-base-content/60">
                                     Henüz İncelenmedi
@@ -1424,19 +1425,19 @@ export default function MalzemeTalepPool({
                                       </td>
                                       <td className="text-center">
                                         {item.status === 'pending_supervisor' && (
-                                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-600 dark:bg-amber-500/15">1. Aşama Bekliyor</span>
+                                          <UiStatusBadge tone="warning" icon={null}>1. Aşama Bekliyor</UiStatusBadge>
                                         )}
                                         {item.status === 'pending_mali_isler' && (
-                                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-50 text-sky-600 dark:bg-sky-500/15">Satın Alma Bekliyor</span>
+                                          <UiStatusBadge tone="info" icon={null}>Satın Alma Bekliyor</UiStatusBadge>
                                         )}
                                         {item.status === 'partially_delivered' && (
-                                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15">Kısmi Verildi ({item.remainingQuantity !== undefined ? item.remainingQuantity : currentRemaining} Satın Alınacak)</span>
+                                          <UiStatusBadge tone="neutral" icon={null}>Kısmi Verildi ({item.remainingQuantity !== undefined ? item.remainingQuantity : currentRemaining} Satın Alınacak)</UiStatusBadge>
                                         )}
                                         {item.status === 'approved' && (
-                                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15">Tamamlandı (Onaylandı)</span>
+                                          <UiStatusBadge tone="success" icon={null}>Tamamlandı (Onaylandı)</UiStatusBadge>
                                         )}
                                         {item.status === 'rejected' && (
-                                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-50 text-rose-600 dark:bg-rose-500/15">Reddedildi</span>
+                                          <UiStatusBadge tone="danger" icon={null}>Reddedildi</UiStatusBadge>
                                         )}
                                       </td>
                                       <td className="text-right">
@@ -1655,13 +1656,13 @@ export default function MalzemeTalepPool({
                           badgeClass = 'bg-secondary/10 text-secondary';
                           actionLabel = 'İndirme / Çıktı';
                         } else if (log.action === 'RELEASE_INSPECT') {
-                          badgeClass = 'bg-amber-50 text-amber-600 dark:bg-amber-500/15';
+                          badgeClass = 'bg-status-warning-bg text-status-warning-fg';
                           actionLabel = 'İnceleme Bırakıldı';
                         } else if (log.action === 'REVIEW_APPROVE') {
-                          badgeClass = 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15';
+                          badgeClass = 'bg-status-success-bg text-status-success-fg';
                           actionLabel = 'Onay Verildi';
                         } else if (log.action === 'REVIEW_REJECT') {
-                          badgeClass = 'bg-rose-50 text-rose-600 dark:bg-rose-500/15';
+                          badgeClass = 'bg-status-danger-bg text-status-danger-fg';
                           actionLabel = 'Reddet Kararı';
                         }
 

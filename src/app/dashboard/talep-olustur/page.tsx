@@ -6,6 +6,17 @@ import axios from 'axios';
 import AracTalepForm from '@/src/components/forms/AracTalepForm';
 import TeknikTalepForm from '@/src/components/forms/TeknikTalepForm';
 import MalzemeTalepForm, { IUser } from '@/src/components/forms/MalzemeTalepForm';
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  CheckCircleIcon,
+  ClockIcon,
+  NoSymbolIcon,
+  ShoppingBagIcon,
+  TruckIcon,
+  WrenchIcon,
+} from '@heroicons/react/24/outline';
+import { StatusBadge } from '@/src/components/ui';
 
 export default function TalepOlusturPage() {
   const [activeTab, setActiveTab] = useState<'selection' | 'vehicle' | 'technical' | 'material'>('selection');
@@ -30,134 +41,175 @@ export default function TalepOlusturPage() {
   const isAkademi = currentUser?.role === 'akademik';
   const canCreateMaterial = currentUser?.canCreateMaterialRequest === true;
 
+  type Tab = 'vehicle' | 'technical' | 'material';
+  const options: {
+    key: Tab;
+    title: string;
+    desc: string;
+    deniedDesc: string;
+    tag: string;
+    tagStatus: 'info' | 'warning' | 'success';
+    cta: string;
+    icon: React.ReactNode;
+    iconTone: string;
+    enabled: boolean;
+  }[] = [
+    {
+      key: 'vehicle',
+      title: 'Araç Talebi',
+      desc: 'Saha görevleri, evrak teslimi ve resmi kurum ziyaretleri için sürücülü araç tahsis talebi oluşturun.',
+      deniedDesc: 'Akademik yetkisi ile araç talebi oluşturamazsınız.',
+      tag: 'Saha & Ulaşım',
+      tagStatus: 'info',
+      cta: 'Araç Talep Formunu Aç',
+      icon: <TruckIcon />,
+      iconTone: 'bg-status-info-bg text-status-info-fg',
+      enabled: !isAkademi,
+    },
+    {
+      key: 'technical',
+      title: 'Teknik Destek',
+      desc: 'Bilgisayar, yazıcı, ağ bağlantısı veya bina/elektrik/mekanik arızaları için servis kaydı açın.',
+      deniedDesc: '',
+      tag: 'BT & Yapı İşleri',
+      tagStatus: 'warning',
+      cta: 'Teknik Servis Kaydı Aç',
+      icon: <WrenchIcon />,
+      iconTone: 'bg-status-warning-bg text-status-warning-fg',
+      enabled: true,
+    },
+    {
+      key: 'material',
+      title: 'Malzeme Talebi',
+      desc: 'İhtiyaç duyduğunuz sarf, kırtasiye veya donanım malzemesi için miktar ve birim belirterek talep oluşturun.',
+      deniedDesc: 'Malzeme talebi oluşturma yetkiniz bulunmuyor. Yetki için yöneticiye başvurun.',
+      tag: 'YENİ · 2 Aşamalı',
+      tagStatus: 'success',
+      cta: 'Malzeme Talebi Oluştur',
+      icon: <ShoppingBagIcon />,
+      iconTone: 'bg-primary/10 text-primary',
+      enabled: canCreateMaterial,
+    },
+  ];
+
+  // Klavye kısayolları: 1 / 2 / 3 (bir alana yazı yazılırken devre dışı)
+  useEffect(() => {
+    if (activeTab !== 'selection' || loading) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
+      const idx = ['1', '2', '3'].indexOf(e.key);
+      if (idx === -1) return;
+      const opt = options[idx];
+      if (opt?.enabled) setActiveTab(opt.key);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
   const SelectionScreen = () => (
-    <div className="flex flex-col items-center justify-center min-h-[60vh]">
-      <div className="text-center mb-10">
-        <h1 className="text-3xl font-black text-base-content uppercase tracking-tight">Yeni Talep Oluşturma Portalı</h1>
-        <p className="text-base-content/70 mt-2 font-medium">Lütfen oluşturmak istediğiniz talep türünü seçiniz.</p>
-      </div>
-
-      {/* Grid 3 sütuna çıkarıldı (md:grid-cols-3) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 w-full max-w-6xl px-4">
-        
-        {/* 1. KUTU: ARAÇ TALEBİ */}
-        <div 
-          onClick={() => {
-            if (!isAkademi) {
-              setActiveTab('vehicle');
-            }
-          }}
-          className={`group bg-base-100 p-8 rounded-3xl shadow-md border-2 border-transparent transition-all duration-300 flex flex-col items-center text-center ${
-            isAkademi 
-              ? 'opacity-50 cursor-not-allowed border-base-200' 
-              : 'hover:border-info hover:shadow-xl cursor-pointer hover:-translate-y-1'
-          }`}
-        >
-          <div className={`w-20 h-20 rounded-full flex items-center justify-center mb-6 transition-colors ${
-            isAkademi 
-              ? 'bg-base-200 text-base-content/40' 
-              : 'bg-info/20 text-info group-hover:bg-info group-hover:text-info-content'
-          }`}>
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-10 h-10">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 18.75a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h6m-9 0H3.375a1.125 1.125 0 0 1-1.125-1.125V14.25m17.25 4.5a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h1.125c.621 0 1.129-.504 1.09-1.124a17.902 17.902 0 0 0-3.213-9.193 2.056 2.056 0 0 0-1.58-.86H14.25M16.5 18.75h-2.25m0-11.177v-.958c0-.568-.422-1.048-.987-1.106a48.554 48.554 0 0 0-10.026 0 1.106 1.106 0 0 0-.987 1.106v7.635m12-6.677v6.677m0 4.5v-4.5m0 0h-12" />
-            </svg>
-          </div>
-          <h2 className="text-xl font-black text-base-content mb-2 flex items-center justify-center gap-2">
-            Araç Talebi
-            {isAkademi && (
-              <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-error/15 text-error border border-error/25">
-                Erişim Yok
-              </span>
-            )}
-          </h2>
-          <p className="text-base-content/70 text-sm">
-            {isAkademi 
-              ? 'Akademik yetkisi ile araç talebi oluşturamazsınız.' 
-              : 'Saha görevleri için araç tahsis talebi oluşturun.'
-            }
-          </p>
-        </div>
-
-        {/* 2. KUTU: TEKNİK TALEP */}
-        <div 
-          onClick={() => setActiveTab('technical')}
-          className="group bg-base-100 p-8 rounded-3xl shadow-md border-2 border-transparent hover:border-warning hover:shadow-xl cursor-pointer transition-all duration-300 flex flex-col items-center text-center hover:-translate-y-1"
-        >
-          <div className="w-20 h-20 bg-warning/20 rounded-full flex items-center justify-center mb-6 group-hover:bg-warning transition-colors">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-10 h-10 text-warning group-hover:text-warning-content">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M11.42 15.17 17.25 21A2.652 2.652 0 0 0 21 17.25l-5.877-5.877M11.42 15.17l2.496-3.03c.317-.384.74-.626 1.208-.766M11.42 15.17l-4.655 5.653a2.548 2.548 0 1 1-3.586-3.586l6.837-5.63m5.108-.233c.55-.164 1.163-.188 1.743-.14a4.5 4.5 0 0 0 4.486-6.336l-3.276 3.277a3.004 3.004 0 0 1-2.25-2.25l3.276-3.276a4.5 4.5 0 0 0-6.336 4.486c.091 1.076-.071 2.264-.904 2.95l-.102.085m-1.745 1.437L5.909 7.5H4.5L2.25 3.75l1.5-1.5L7.5 4.5v1.409l4.26 4.26m-1.745 1.437 1.745-1.437m6.615 8.206L15.75 15.75M4.867 19.125h.008v.008h-.008v-.008Z" />
-            </svg>
-          </div>
-          <h2 className="text-xl font-black text-base-content mb-2">Teknik Destek</h2>
-          <p className="text-base-content/70 text-sm">Bilgisayar veya Teknik Yapı arızaları için servis kaydı açın.</p>
-        </div>
-
-        {/* 3. KUTU: MALZEME TALEBİ */}
+    <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+      {options.map((opt, i) => (
         <div
-          onClick={() => {
-            if (canCreateMaterial) setActiveTab('material');
-          }}
-          className={`group bg-base-100 p-8 rounded-3xl shadow-md border-2 border-transparent transition-all duration-300 flex flex-col items-center text-center ${
-            canCreateMaterial
-              ? 'hover:border-primary hover:shadow-xl cursor-pointer hover:-translate-y-1'
-              : 'opacity-50 cursor-not-allowed border-base-200'
+          key={opt.key}
+          className={`group flex flex-col rounded-2xl border bg-base-100 p-5 shadow-sm transition-all ${
+            opt.enabled
+              ? 'border-base-300 hover:border-primary hover:shadow-md focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20'
+              : 'border-base-300 opacity-60'
           }`}
         >
-          <div className={`w-20 h-20 rounded-full flex items-center justify-center mb-6 transition-colors ${
-            canCreateMaterial ? 'bg-primary/20 group-hover:bg-primary' : 'bg-base-200'
-          }`}>
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={`w-10 h-10 ${canCreateMaterial ? 'text-primary group-hover:text-primary-content' : 'text-base-content/40'}`}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 10.5V6a3.75 3.75 0 1 0-7.5 0v4.5m11.356-1.993 1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 0 1-1.12-1.243l1.264-12A1.125 1.125 0 0 1 5.513 7.5h12.974c.576 0 1.059.435 1.119 1.007ZM8.625 10.5a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm7.5 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
-            </svg>
-          </div>
-          <h2 className="text-xl font-black text-base-content mb-2 flex items-center justify-center gap-2">
-            Malzeme Talebi
-            {canCreateMaterial ? (
-              <span className="text-[10px] uppercase font-extrabold tracking-wider px-2 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/25">
-                YENİ
-              </span>
+          <div className="mb-4 flex items-start justify-between gap-3">
+            <span className={`grid size-11 place-items-center rounded-xl [&>svg]:size-[22px] ${opt.enabled ? opt.iconTone : 'bg-base-200 text-base-content/40'}`} aria-hidden>
+              {opt.icon}
+            </span>
+            {opt.enabled ? (
+              <StatusBadge size="sm" tone={opt.tagStatus} icon={opt.tagStatus === 'warning' ? ClockIcon : CheckCircleIcon}>{opt.tag}</StatusBadge>
             ) : (
-              <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-error/15 text-error border border-error/25">
-                Erişim Yok
-              </span>
+              <StatusBadge size="sm" tone="danger" icon={NoSymbolIcon}>Erişim Yok</StatusBadge>
             )}
-          </h2>
-          <p className="text-base-content/70 text-sm">
-            {canCreateMaterial
-              ? 'Almak istediğiniz malzemenin cinsi, miktarı ve birimi için talep oluşturun.'
-              : 'Malzeme talebi oluşturma yetkiniz bulunmuyor. Yetki için yöneticiye başvurun.'}
+          </div>
+          <h2 className="text-lg font-bold text-base-content">{opt.title}</h2>
+          <p className="mt-1.5 flex-1 text-[13.5px] leading-relaxed text-base-content/70">
+            {opt.enabled ? opt.desc : opt.deniedDesc}
+          </p>
+          <button
+            type="button"
+            disabled={!opt.enabled}
+            onClick={() => setActiveTab(opt.key)}
+            aria-keyshortcuts={String(i + 1)}
+            className={`mt-5 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg text-[13px] font-semibold transition-colors disabled:cursor-not-allowed ${
+              opt.enabled
+                ? 'bg-primary/10 text-primary hover:bg-primary hover:text-primary-content group-hover:bg-primary group-hover:text-primary-content'
+                : 'bg-base-200 text-base-content/50'
+            }`}
+          >
+            {opt.cta} <ArrowRightIcon className="size-4" aria-hidden />
+          </button>
+          <p className="mt-2.5 font-mono text-[11px] text-base-content/50">
+            Kısayol: <kbd className="rounded border border-base-300 bg-base-200 px-1">{i + 1}</kbd>
           </p>
         </div>
-
-      </div>
+      ))}
     </div>
   );
 
-  return (
-    <div className="p-6">
-      {/* Geri Dön Butonu */}
-      {activeTab !== 'selection' && (
-        <button 
-          onClick={() => setActiveTab('selection')}
-          className="mb-6 flex items-center text-base-content/60 hover:text-primary transition-colors font-bold uppercase text-xs tracking-widest"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="w-4 h-4 mr-2">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
-          </svg>
-          Menüye Dön
-        </button>
-      )}
+  const step = activeTab === 'selection' ? 1 : 2;
+  const activeTitle = options.find((o) => o.key === activeTab)?.title;
 
-      {/* --- EKRAN YÖNETİMİ --- */}
+  return (
+    <div className="mx-auto max-w-[1200px] space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          {activeTab !== 'selection' && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('selection')}
+              className="mb-2 inline-flex items-center gap-1.5 rounded-md text-xs font-semibold text-base-content/60 transition-colors hover:text-primary"
+            >
+              <ArrowLeftIcon className="size-3.5" aria-hidden /> Tür seçimine dön
+            </button>
+          )}
+          <h1 className="text-[26px] font-bold leading-tight text-base-content">
+            {activeTab === 'selection' ? 'Yeni Talep Oluşturma Portalı' : activeTitle}
+          </h1>
+          <p className="mt-1 text-sm text-base-content/60">
+            {activeTab === 'selection'
+              ? 'Oluşturmak istediğiniz talep kategorisini seçin; form rehberiyle adım adım ilerleyin.'
+              : 'Zorunlu alanlar yıldız (*) ile işaretlenmiştir.'}
+          </p>
+        </div>
+
+        <ol aria-label="Adımlar" className="flex items-center gap-2 rounded-full border border-base-300 bg-base-100 py-1.5 pl-1.5 pr-4 text-xs font-semibold">
+          <li
+            aria-current={step === 1 ? 'step' : undefined}
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 ${
+              step === 1 ? 'border border-status-info-border bg-status-info-bg text-status-info-fg' : 'text-status-success-fg'
+            }`}
+          >
+            <CheckCircleIcon className="size-3.5" aria-hidden /> 1. Tür Seçimi
+          </li>
+          <li aria-hidden className="text-base-content/50">→</li>
+          <li
+            aria-current={step === 2 ? 'step' : undefined}
+            className={step === 2 ? 'rounded-full border border-status-info-border bg-status-info-bg px-2.5 py-1 text-status-info-fg' : 'text-base-content/70'}
+          >
+            2. Talep Formu & Onay
+          </li>
+        </ol>
+      </div>
+
       {loading ? (
-        <div className="flex justify-center items-center py-20 text-base-content/50">Yükleniyor...</div>
+        <div className="flex justify-center py-20" role="status" aria-label="Yükleniyor">
+          <span className="loading loading-spinner loading-lg text-primary" />
+        </div>
       ) : (
         <>
           {activeTab === 'selection' && <SelectionScreen />}
           {activeTab === 'vehicle' && <AracTalepForm />}
           {activeTab === 'technical' && <TeknikTalepForm />}
           {activeTab === 'material' && canCreateMaterial && (
-            <div className="max-w-4xl mx-auto">
+            <div className="max-w-4xl">
               <MalzemeTalepForm
                 isModal={false}
                 currentUser={currentUser}

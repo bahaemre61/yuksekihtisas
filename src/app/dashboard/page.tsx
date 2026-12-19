@@ -4,20 +4,12 @@ import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import Link from 'next/link';
 import {
-  WrenchScrewdriverIcon,
-  DocumentTextIcon,
-  CalendarIcon,
-  MegaphoneIcon,
   ArrowRightIcon,
-  TruckIcon,
-  CpuChipIcon,
-  ShoppingBagIcon,
-  ClockIcon,
-  CheckCircleIcon,
-  XCircleIcon,
-  BanknotesIcon,
-  ArrowTopRightOnSquareIcon
+  ArrowTopRightOnSquareIcon,
+  ExclamationTriangleIcon,
+  PlusIcon,
 } from '@heroicons/react/24/outline';
+import { StatusBadge as UiStatusBadge, requestStatusKey } from '@/src/components/ui';
 
 enum RequestStatus {
   PENDING = 'pending',
@@ -31,12 +23,14 @@ interface IVehicleRequest {
   purpose: string;
   status: RequestStatus;
   startTime: string;
+  assignedDriver?: { name?: string } | null;
 }
 
 interface ITechnicalRequest {
   _id: string;
   title: string;
   status: RequestStatus;
+  category?: 'technical' | 'it';
   createdAt: string;
 }
 
@@ -67,62 +61,76 @@ interface IMenu {
   calories?: number;
 }
 
-const StatusBadge = ({ status }: { status: RequestStatus }) => {
-  let colorClass = '';
-  let text = status.toUpperCase();
-  switch (status) {
-    case RequestStatus.PENDING:
-      colorClass = 'bg-warning/20 text-warning';
-      text = 'Beklemede';
-      break;
-    case RequestStatus.ASSIGNED:
-      colorClass = 'bg-info/20 text-info';
-      text = 'Atandı';
-      break;
-    case RequestStatus.COMPLETED:
-      colorClass = 'bg-success/20 text-success';
-      text = 'Tamamlandı';
-      break;
-    case RequestStatus.CANCELLED:
-      colorClass = 'bg-error/20 text-error';
-      text = 'İptal';
-      break;
-    default:
-      text = status;
-  }
-  return <span className={`px-2 py-1 text-xs font-bold rounded ${colorClass}`}>{text}</span>;
+const StatusBadge = ({ status }: { status: RequestStatus }) => (
+  <UiStatusBadge size="sm" status={requestStatusKey(status)}>{requestStatusKey(status) ? undefined : status}</UiStatusBadge>
+);
+
+const MATERIAL_LABELS: Record<string, string> = {
+  pending_supervisor: '1. Aşama',
+  pending_mali_isler: '2. Aşama',
+  approved: 'Onaylandı',
+  rejected: 'Reddedildi',
 };
 
-const MaterialStatusBadge = ({ status }: { status: string }) => {
-  switch (status) {
-    case 'pending_supervisor':
-      return (
-        <span className="px-2 py-1 text-xs font-bold rounded bg-amber-500/20 text-amber-600 inline-flex items-center gap-1">
-          <ClockIcon className="h-3 w-3" /> 1. Aşama Bekliyor
-        </span>
-      );
-    case 'pending_mali_isler':
-      return (
-        <span className="px-2 py-1 text-xs font-bold rounded bg-sky-500/20 text-sky-600 inline-flex items-center gap-1">
-          <BanknotesIcon className="h-3 w-3" /> 2. Aşama (Satın Alma)
-        </span>
-      );
-    case 'approved':
-      return (
-        <span className="px-2 py-1 text-xs font-bold rounded bg-emerald-500/20 text-emerald-600 inline-flex items-center gap-1">
-          <CheckCircleIcon className="h-3 w-3" /> Onaylandı
-        </span>
-      );
-    case 'rejected':
-      return (
-        <span className="px-2 py-1 text-xs font-bold rounded bg-rose-500/20 text-rose-600 inline-flex items-center gap-1">
-          <XCircleIcon className="h-3 w-3" /> Reddedildi
-        </span>
-      );
-    default:
-      return <span className="px-2 py-1 text-xs font-bold rounded bg-base-300">{status}</span>;
-  }
-};
+const MaterialStatusBadge = ({ status }: { status: string }) => (
+  <UiStatusBadge size="sm" status={requestStatusKey(status)}>{MATERIAL_LABELS[status] ?? status}</UiStatusBadge>
+);
+
+const sameDay = (a: Date, b: Date) =>
+  a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+
+/** "Bugün 10:15" / "17 Aralık · 14:30" biçimi */
+function formatWhen(value: string, withTime = true) {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  const time = d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  if (sameDay(d, new Date())) return withTime ? `Bugün ${time}` : 'Bugün';
+  const day = d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' });
+  return withTime ? `${day} · ${time}` : day;
+}
+
+const meta = (...parts: (string | undefined | null | false)[]) => parts.filter(Boolean).join(' · ');
+
+function SectionCard({ title, href, children }: { title: string; href?: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-2xl border border-base-300 bg-base-100 p-5 shadow-sm">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h2 className="text-[15px] font-bold text-base-content">{title}</h2>
+        {href && (
+          <Link
+            href={href}
+            className="inline-flex items-center gap-1 rounded-md text-xs font-semibold text-primary hover:underline"
+          >
+            Tümü <ArrowRightIcon className="size-3.5" aria-hidden />
+            <span className="sr-only">{title}</span>
+          </Link>
+        )}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function RequestRow({ title, sub, badge, extra }: { title: React.ReactNode; sub: string; badge: React.ReactNode; extra?: React.ReactNode }) {
+  return (
+    <li className="flex items-center justify-between gap-3 rounded-xl border border-base-300 bg-base-200/60 px-4 py-3 transition-colors hover:bg-base-200">
+      <div className="min-w-0">
+        <p className="truncate text-[13.5px] font-semibold text-base-content">{title}</p>
+        {sub && <p className="mt-0.5 truncate text-xs font-medium text-base-content/60">{sub}</p>}
+        {extra}
+      </div>
+      <div className="shrink-0">{badge}</div>
+    </li>
+  );
+}
+
+function EmptyRow({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="rounded-xl border border-dashed border-base-300 bg-base-200/50 py-6 text-center text-sm text-base-content/60">
+      {children}
+    </p>
+  );
+}
 
 export default function DashboardHome() {
   const [recentRequests, setRecentRequests] = useState<IVehicleRequest[]>([]);
@@ -187,230 +195,156 @@ export default function DashboardHome() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-screen">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary"></div>
+      <div className="flex h-[60vh] items-center justify-center" role="status" aria-label="Yükleniyor">
+        <span className="loading loading-spinner loading-lg text-primary" />
       </div>
     );
   }
 
+  const todayLabel = new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' });
+
   return (
-    <div className="space-y-6">
-      {/* Hoşgeldiniz Başlığı */}
-      <div className="flex justify-between items-end">
+    <div className="mx-auto max-w-[1200px] space-y-6">
+      {/* Başlık */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-base-content">Merhaba, {userName} 👋</h1>
-          <p className="text-base-content/60 mt-1">Güncel durum ve taleplerin burada.</p>
+          <h1 className="text-[26px] font-bold leading-tight text-base-content">Merhaba{userName ? `, ${userName}` : ''}</h1>
+          <p className="mt-1 text-sm text-base-content/60">{todayLabel} · Güncel durum ve talepleriniz burada.</p>
         </div>
+        <Link
+          href="/dashboard/talep-olustur"
+          className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-content shadow-sm transition-colors hover:bg-primary/90"
+        >
+          <PlusIcon className="size-4" aria-hidden /> Yeni Talep Oluştur
+        </Link>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* SOL SÜTUN (2/3 Genişlik) */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* 1. KART: ARAÇ TALEPLERİM */}
-          <div className="bg-base-100 p-6 rounded-xl shadow-sm border border-base-200">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-semibold text-base-content flex items-center">
-                <TruckIcon className="h-5 w-5 mr-2 text-primary" />
-                Son Araç Taleplerim
-              </h3>
-              <Link href="/dashboard/taleplerim" className="text-sm text-primary hover:underline flex items-center">
-                Tümü <ArrowRightIcon className="h-4 w-4 ml-1" />
-              </Link>
-            </div>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        {/* SOL SÜTUN */}
+        <div className="space-y-6 lg:col-span-2">
+          <SectionCard title="Son Araç Taleplerim" href="/dashboard/taleplerim">
+            {recentRequests.length === 0 ? (
+              <EmptyRow>Aktif araç talebiniz bulunmuyor.</EmptyRow>
+            ) : (
+              <ul className="space-y-2.5">
+                {recentRequests.map((req) => (
+                  <RequestRow
+                    key={req._id}
+                    title={req.purpose}
+                    sub={meta(formatWhen(req.startTime), req.assignedDriver?.name ?? (req.status === RequestStatus.PENDING && 'Bekleniyor'))}
+                    badge={<StatusBadge status={req.status} />}
+                  />
+                ))}
+              </ul>
+            )}
+          </SectionCard>
 
-            <div className="space-y-3">
-              {recentRequests.length === 0 ? (
-                <div className="text-center py-6 text-base-content/50 bg-base-200 rounded-lg border border-dashed border-base-200 text-sm">
-                  Aktif araç talebiniz bulunmuyor.
-                </div>
-              ) : (
-                recentRequests.map((req) => (
-                  <div key={req._id} className="flex items-center justify-between p-3 hover:bg-base-200 rounded-lg transition-colors border-b border-base-200 last:border-0">
-                    <div>
-                      <p className="font-medium text-base-content">{req.purpose}</p>
-                      <p className="text-xs text-base-content/60">
-                        {new Date(req.startTime).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}
-                      </p>
-                    </div>
-                    <StatusBadge status={req.status} />
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
+          <SectionCard title="Son Teknik Taleplerim" href="/dashboard/tekniktaleplerim">
+            {recentTechnicalRequests.length === 0 ? (
+              <EmptyRow>Aktif teknik destek talebiniz bulunmuyor.</EmptyRow>
+            ) : (
+              <ul className="space-y-2.5">
+                {recentTechnicalRequests.map((req) => (
+                  <RequestRow
+                    key={req._id}
+                    title={req.title}
+                    sub={meta(req.category === 'it' ? 'Bilgi İşlem' : req.category ? 'Teknik Yapı' : null, formatWhen(req.createdAt))}
+                    badge={<StatusBadge status={req.status} />}
+                  />
+                ))}
+              </ul>
+            )}
+          </SectionCard>
 
-          {/* 2. KART: TEKNİK TALEPLERİM */}
-          <div className="bg-base-100 p-6 rounded-xl shadow-sm border border-base-200">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-semibold text-base-content flex items-center">
-                <CpuChipIcon className="h-5 w-5 mr-2 text-warning" />
-                Son Teknik Taleplerim
-              </h3>
-              <Link href="/dashboard/tekniktaleplerim" className="text-sm text-warning hover:underline flex items-center">
-                Tümü <ArrowRightIcon className="h-4 w-4 ml-1" />
-              </Link>
-            </div>
-
-            <div className="space-y-3">
-              {recentTechnicalRequests.length === 0 ? (
-                <div className="text-center py-6 text-base-content/50 bg-base-200 rounded-lg border border-dashed border-base-200 text-sm">
-                  Aktif teknik destek talebiniz bulunmuyor.
-                </div>
-              ) : (
-                recentTechnicalRequests.map((req) => (
-                  <div key={req._id} className="flex items-center justify-between p-3 hover:bg-base-200 rounded-lg transition-colors border-b border-base-200 last:border-0">
-                    <div>
-                      <p className="font-medium text-base-content">{req.title}</p>
-                      <p className="text-xs text-base-content/60">
-                        {new Date(req.createdAt).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}
-                      </p>
-                    </div>
-                    <StatusBadge status={req.status} />
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          {/* 3. KART: SON MALZEME TALEPLERİM (YENİ EKLENDİ) */}
-          <div className="bg-base-100 p-6 rounded-xl shadow-sm border border-base-200">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-semibold text-base-content flex items-center">
-                <ShoppingBagIcon className="h-5 w-5 mr-2 text-secondary" />
-                Son Malzeme Taleplerim
-              </h3>
-              <Link href="/dashboard/malzemetalepleri" className="text-sm text-secondary hover:underline flex items-center">
-                Tümü <ArrowRightIcon className="h-4 w-4 ml-1" />
-              </Link>
-            </div>
-
-            <div className="space-y-3">
-              {recentMaterialRequests.length === 0 ? (
-                <div className="text-center py-6 text-base-content/50 bg-base-200 rounded-lg border border-dashed border-base-200 text-sm">
-                  Aktif malzeme talebiniz bulunmuyor.
-                </div>
-              ) : (
-                recentMaterialRequests.map((req) => (
-                  <div key={req._id} className="flex items-center justify-between p-3 hover:bg-base-200 rounded-lg transition-colors border-b border-base-200 last:border-0">
-                    <div className="space-y-0.5">
-                      <p className="font-medium text-base-content">
-                        {req.materialName} <span className="text-xs text-base-content/60">({req.quantity} {req.unit})</span>
-                      </p>
-                      <p className="text-xs text-base-content/60">
-                        {req.materialType} • {new Date(req.createdAt).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}
-                      </p>
-                      {(Boolean(req.givenQuantity && req.givenQuantity > 0) || req.status === 'approved') && (
-                        <div className="flex items-center gap-1.5 pt-0.5 flex-wrap">
-                          <span className="badge badge-info badge-xs font-black text-[10px] text-white">
-                            📦 Depodan: {req.givenQuantity || 0} {req.unit}
-                          </span>
-                          <span className={`badge badge-xs font-black text-[10px] ${(req.remainingQuantity || 0) > 0 ? 'badge-warning text-warning-content' : 'badge-success text-white'}`}>
-                            {(req.remainingQuantity || 0) > 0 ? `🛒 Kalan: ${req.remainingQuantity} ${req.unit}` : '✓ Tamamı Depodan'}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                    <MaterialStatusBadge status={req.status} />
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
+          <SectionCard title="Son Malzeme Taleplerim" href="/dashboard/malzemetalepleri">
+            {recentMaterialRequests.length === 0 ? (
+              <EmptyRow>Aktif malzeme talebiniz bulunmuyor.</EmptyRow>
+            ) : (
+              <ul className="space-y-2.5">
+                {recentMaterialRequests.map((req) => {
+                  const fromStock = Boolean(req.givenQuantity && req.givenQuantity > 0) || req.status === 'approved';
+                  const sub = fromStock
+                    ? meta(`Depodan: ${req.givenQuantity || 0}`, (req.remainingQuantity || 0) > 0 ? `Satın Alma: ${req.remainingQuantity}` : 'Tamamı depodan')
+                    : meta(req.materialType, formatWhen(req.createdAt, false));
+                  return (
+                    <RequestRow
+                      key={req._id}
+                      title={`${req.materialName} (${req.quantity} ${req.unit})`}
+                      sub={sub}
+                      badge={<MaterialStatusBadge status={req.status} />}
+                    />
+                  );
+                })}
+              </ul>
+            )}
+          </SectionCard>
         </div>
 
-        {/* SAĞ SÜTUN: Bilgi Kartları (1/3 Genişlik) */}
+        {/* SAĞ SÜTUN */}
         <div className="space-y-6">
-          {/* 1. Günün Menüsü Kartı */}
-          <div className="bg-base-100 p-6 rounded-xl shadow-sm border border-base-200">
-            <h3 className="text-lg font-semibold text-base-content mb-4 flex items-center">
-              <CalendarIcon className="h-5 w-5 mr-2 text-success" />
-              Günün Menüsü
-            </h3>
-
+          <SectionCard title={`Günün Menüsü${todayMenu?.calories ? ` · ~${todayMenu.calories} kcal` : ''}`} href="/dashboard/yemek">
             {todayMenu ? (
-              <div className="bg-success/10 p-4 rounded-lg border border-success/20">
-                <p className="text-sm text-success font-bold mb-2 border-b border-success/20 pb-1">
-                  {new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' })}
-                </p>
-                <ul className="space-y-1">
-                  {todayMenu.items.map((item, idx) => (
-                    <li key={idx} className="text-sm text-base-content/80 flex items-start">
-                      <span className="mr-2 text-success">•</span> {item}
-                    </li>
-                  ))}
-                </ul>
-                {todayMenu.calories && (
-                  <p className="text-xs text-success/70 mt-3 text-right font-semibold">
-                    ~ {todayMenu.calories} kcal
-                  </p>
-                )}
-              </div>
+              <ul className="space-y-2 rounded-xl border border-status-success-border bg-status-success-bg px-4 py-3.5">
+                {todayMenu.items.map((item, idx) => (
+                  <li key={idx} className="flex items-start gap-2 text-[13px] font-medium text-base-content">
+                    <span aria-hidden className="text-base-content/70">•</span> {item}
+                  </li>
+                ))}
+              </ul>
             ) : (
-              <div className="text-center py-6 text-base-content/50 bg-base-200 rounded-lg text-sm border border-dashed border-base-200">
-                Bugün için menü girişi yapılmamış.
-              </div>
+              <EmptyRow>Bugün için menü girişi yapılmamış.</EmptyRow>
             )}
-            <div className="mt-3 text-right">
-              <Link href="/dashboard/yemek" className="text-xs text-base-content/60 hover:text-success">
-                Tüm Ayı Gör &rarr;
-              </Link>
-            </div>
-          </div>
+          </SectionCard>
 
-          {/* 2. Duyurular Kartı */}
-          <div className="bg-base-100 p-6 rounded-xl shadow-sm border border-base-200">
-            <h3 className="text-lg font-semibold text-base-content mb-4 flex items-center">
-              <MegaphoneIcon className="h-5 w-5 mr-2 text-secondary" />
-              Duyurular
-            </h3>
-
-            <div className="space-y-4">
-              {announcements.length === 0 ? (
-                <p className="text-sm text-base-content/50 text-center py-4 bg-base-200 rounded-lg border border-dashed">
-                  Yeni duyuru yok.
-                </p>
-              ) : (
-                announcements.map((ann) => {
+          <SectionCard title="Duyurular" href="/dashboard/duyurular">
+            {announcements.length === 0 ? (
+              <EmptyRow>Yeni duyuru yok.</EmptyRow>
+            ) : (
+              <ul className="space-y-2.5">
+                {announcements.map((ann) => {
                   const targetUrl = ann.link || ann.href;
                   const formattedUrl = targetUrl
                     ? (/^https?:\/\//i.test(targetUrl.trim()) ? targetUrl.trim() : `https://${targetUrl.trim()}`)
                     : '';
-
-                  return (
-                    <div
-                      key={ann._id}
-                      className={`text-sm pb-3 border-b border-base-200 last:border-0 last:pb-0 ${
-                        ann.priority === 'urgent' ? 'bg-error/10 p-2 rounded border-l-2 border-error' : ''
-                      }`}
+                  const urgent = ann.priority === 'urgent';
+                  const titleEl = targetUrl ? (
+                    <a
+                      href={formattedUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="group inline-flex items-start gap-1 hover:underline"
+                      title="Bağlantıyı aç"
                     >
-                      {targetUrl ? (
-                        <a
-                          href={formattedUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-medium text-base-content hover:text-primary hover:underline flex items-center gap-1 group"
-                          title="Bağlantıyı aç"
-                        >
-                          <span className="truncate">{ann.title}</span>
-                          <ArrowTopRightOnSquareIcon className="h-3.5 w-3.5 text-primary/70 shrink-0 group-hover:text-primary" />
-                        </a>
-                      ) : (
-                        <p className="font-medium text-base-content truncate">{ann.title}</p>
-                      )}
-                      <p className="text-xs text-base-content/60 mt-1">
-                        {new Date(ann.createdAt).toLocaleDateString('tr-TR')}
-                      </p>
-                    </div>
+                      <span>{ann.title}</span>
+                      <ArrowTopRightOnSquareIcon className="mt-0.5 size-3.5 shrink-0 opacity-70 group-hover:opacity-100" aria-hidden />
+                    </a>
+                  ) : (
+                    ann.title
                   );
-                })
-              )}
-            </div>
-            <div className="mt-3 text-right">
-              <Link href="/dashboard/duyurular" className="text-xs text-base-content/60 hover:text-secondary">
-                Tümünü Oku &rarr;
-              </Link>
-            </div>
-          </div>
+                  return (
+                    <li
+                      key={ann._id}
+                      className={
+                        urgent
+                          ? 'rounded-xl border border-status-danger-border bg-status-danger-bg px-4 py-3 text-status-danger-fg'
+                          : 'rounded-xl border border-base-300 bg-base-200/60 px-4 py-3'
+                      }
+                    >
+                      {urgent && (
+                        <p className="mb-1 flex items-center gap-1 text-[11px] font-semibold">
+                          <ExclamationTriangleIcon className="size-3.5" aria-hidden /> Acil Duyuru
+                        </p>
+                      )}
+                      <div className="text-[13.5px] font-semibold text-base-content">{titleEl}</div>
+                      <p className="mt-0.5 text-xs text-base-content/60">
+                        {new Date(ann.createdAt).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </SectionCard>
         </div>
       </div>
     </div>
