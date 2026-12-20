@@ -3,10 +3,17 @@
 import React, { useState, useEffect, ChangeEvent } from 'react';
 import axios from 'axios';
 import { useRouter } from 'next/navigation';
-import { ExclamationTriangleIcon, SparklesIcon, ClockIcon } from '@heroicons/react/24/outline';
+import {
+  ArrowLongRightIcon,
+  ArrowsRightLeftIcon,
+  CheckCircleIcon,
+  ExclamationTriangleIcon,
+  SparklesIcon,
+} from '@heroicons/react/24/outline';
+import { ChoiceGroup, ChoiceTile, Field, FormActions, FormCard, inputClass, selectClass, textareaClass } from './FormUI';
 import Alert from '@/src/components/ui/Alert';
 
-export default function CreateRequestPage() {
+export default function CreateRequestPage({ onCancel }: { onCancel?: () => void } = {}) {
   const router = useRouter();
 
   // --- MERKEZİ STATE YAPISI (Orijinal) ---
@@ -180,144 +187,133 @@ export default function CreateRequestPage() {
     finally { setLoading(false); }
   };
 
+  const isActive = (s: string, e: string) => formData.startTime.includes(s) && formData.endTime.includes(e);
+
   return (
-    <div className="max-w-3xl mx-auto">
-      {/* AI HIZLI DOLDURMA (Orijinal Tasarımın) */}
-      <div className="bg-linear-to-r from-primary/10 to-secondary/10 border border-primary/20 p-5 rounded-xl mb-6 shadow-sm">
-        <div className="flex items-center mb-2">
-          <SparklesIcon className="h-5 w-5 text-primary mr-2" />
-          <h3 className="font-bold text-base-content">Yapay Zeka ile Hızlı Doldur</h3>
+    <div className="space-y-5">
+      {/* YAPAY ZEKA İLE HIZLI DOLDURMA */}
+      <section className="rounded-2xl border border-primary/20 bg-primary/5 p-4 sm:p-5">
+        <div className="mb-2.5 flex items-center gap-2">
+          <span className="grid size-7 place-items-center rounded-lg bg-primary/10 text-primary" aria-hidden>
+            <SparklesIcon className="size-4" />
+          </span>
+          <h3 className="text-[14px] font-bold text-base-content">Yapay Zeka ile Hızlı Doldur</h3>
         </div>
-        <div className="flex flex-col sm:flex-row gap-3">
-          <input readOnly type="text" value={aiText} onChange={(e) => setAiText(e.target.value)} className="flex-1 p-3 bg-base-100 text-base-content border border-primary/20 rounded-lg outline-none focus:ring-2 focus:ring-primary/50 text-sm" onKeyDown={(e) => e.key === 'Enter' && handleAiFill()} />
-          <button onClick={handleAiFill} disabled={aiLoading || !aiText.trim()} className="bg-primary text-primary-content px-5 py-2 rounded-lg font-medium hover:brightness-90 disabled:opacity-50 transition-all flex items-center justify-center min-w-[140px]">
-            {aiLoading ? <span className="animate-pulse">Düşünüyor...</span> : "Sihirli Doldur"}
+        <div className="flex flex-col gap-2.5 sm:flex-row">
+          <input
+            readOnly
+            type="text"
+            aria-label="Talebinizi tek cümleyle yazın"
+            value={aiText}
+            onChange={(e) => setAiText(e.target.value)}
+            className={`${inputClass} flex-1`}
+            onKeyDown={(e) => e.key === 'Enter' && handleAiFill()}
+          />
+          <button
+            type="button"
+            onClick={handleAiFill}
+            disabled={aiLoading || !aiText.trim()}
+            className="inline-flex h-11 min-w-[140px] items-center justify-center rounded-lg bg-primary px-5 text-[13px] font-semibold text-primary-content transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {aiLoading ? <span className="animate-pulse">Düşünüyor...</span> : 'Sihirli Doldur'}
           </button>
         </div>
-      </div>
+      </section>
 
-      <div className="bg-base-100 shadow-lg rounded-lg p-6 sm:p-8 border border-base-200">
-        <h2 className="text-2xl font-semibold text-base-content mb-6 border-b border-base-200 pb-4">Yeni Araç Talep Formu</h2>
-
+      <FormCard title="Araç Talebi Formu" description="Sürücülü araç tahsisi için gidiş, varış ve zaman bilgilerini girin.">
         {error && (
-          <div className="mb-4">
+          <div className="mb-5">
             <Alert variant="error" onClose={() => setError('')}>{error}</Alert>
           </div>
         )}
         {successMessage && (
-          <div className="mb-4">
+          <div className="mb-5">
             <Alert variant="success" onClose={() => setSuccessMessage('')}>{successMessage}</Alert>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-6">
-
-          {/* ACİLİYET DURUMU (Orijinal Tasarımın) */}
+        <form onSubmit={handleSubmit} className="space-y-5">
+          {/* ACİLİYET DURUMU */}
           {canSetPriority && (
-            <div>
-              <label className="block text-sm font-medium text-base-content/80 mb-2">Aciliyet Durumu</label>
-              <div className="grid grid-cols-2 gap-4">
-                <button type="button" onClick={() => setFormData(p => ({ ...p, priority: 'normal' }))} className={`flex items-center justify-center px-4 py-3 border rounded-lg text-sm font-medium transition-all ${formData.priority === 'normal' ? 'border-info bg-info/10 text-info ring-2 ring-info/30' : 'border-base-300 text-base-content/80 hover:bg-base-200'}`}>Normal Talep</button>
-                <button type="button" onClick={() => setFormData(p => ({ ...p, priority: 'high' }))} className={`flex items-center justify-center px-4 py-3 border rounded-lg text-sm font-medium transition-all ${formData.priority === 'high' ? 'border-error bg-error/10 text-error ring-2 ring-error/30' : 'border-base-300 text-base-content/80 hover:bg-base-200'}`}>
-                  <ExclamationTriangleIcon className="h-5 w-5 mr-2" /> ACİL DURUM
-                </button>
-              </div>
-            </div>
+            <ChoiceGroup label="Aciliyet Durumu" className="grid grid-cols-2 gap-3">
+              <ChoiceTile
+                selected={formData.priority === 'normal'}
+                onClick={() => setFormData((p) => ({ ...p, priority: 'normal' }))}
+                icon={<CheckCircleIcon />}
+                title="Normal Talep"
+              />
+              <ChoiceTile
+                tone="danger"
+                selected={formData.priority === 'high'}
+                onClick={() => setFormData((p) => ({ ...p, priority: 'high' }))}
+                icon={<ExclamationTriangleIcon />}
+                title="ACİL DURUM"
+              />
+            </ChoiceGroup>
           )}
 
-          {/* LOKASYONLAR (Orijinal Tasarımın) */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
-              <label className="block text-sm font-medium text-base-content/80">Nereden?</label>
-              <select name="fromLocation" value={formData.fromLocation} onChange={handleInputChange} required className="mt-1 block w-full rounded-lg border border-base-300 bg-base-100 text-base-content px-4 py-3 text-sm focus:ring-primary outline-none">
+          {/* LOKASYONLAR */}
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+            <Field label="Gidiş Lokasyonu" htmlFor="fromLocation" required helper="Listeden seçin veya 'Diğer' ile özel adres yazın.">
+              <select id="fromLocation" name="fromLocation" value={formData.fromLocation} onChange={handleInputChange} required className={selectClass}>
                 <option value="">{locationsLoading ? 'Yükleniyor...' : 'Seçiniz'}</option>
                 {locations.map((loc, index) => <option key={index} value={loc}>{loc}</option>)}
-                <option value="other" className="font-bold text-primary">+ DİĞER (Elle Gir)</option>
+                <option value="other">+ DİĞER (Elle Gir)</option>
               </select>
-              {formData.fromLocation === 'other' && <input name="customFrom" value={formData.customFrom} onChange={handleInputChange} placeholder="Kalkış noktası..." className="mt-2 block w-full rounded-lg border border-primary/30 bg-base-100 text-base-content px-4 py-2 text-sm outline-none" required />}
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-base-content/80">Nereye?</label>
-              <select name="toLocation" value={formData.toLocation} onChange={handleInputChange} required className="mt-1 block w-full rounded-lg border border-base-300 bg-base-100 text-base-content px-4 py-3 text-sm focus:ring-primary outline-none">
+              {formData.fromLocation === 'other' && (
+                <input name="customFrom" aria-label="Kalkış noktası" value={formData.customFrom} onChange={handleInputChange} placeholder="Kalkış noktası..." className={`${inputClass} mt-2`} required />
+              )}
+            </Field>
+            <Field label="Varış Lokasyonu" htmlFor="toLocation" required helper="Saha görev noktasını belirtin.">
+              <select id="toLocation" name="toLocation" value={formData.toLocation} onChange={handleInputChange} required className={selectClass}>
                 <option value="">{locationsLoading ? 'Yükleniyor...' : 'Seçiniz'}</option>
                 {locations.map((loc, index) => <option key={index} value={loc}>{loc}</option>)}
-                <option value="other" className="font-bold text-primary">+ DİĞER (Elle Gir)</option>
+                <option value="other">+ DİĞER (Elle Gir)</option>
               </select>
-              {formData.toLocation === 'other' && <input name="customTo" value={formData.customTo} onChange={handleInputChange} placeholder="Varış noktası..." className="mt-2 block w-full rounded-lg border border-primary/30 bg-base-100 text-base-content px-4 py-2 text-sm outline-none" required />}
-            </div>
+              {formData.toLocation === 'other' && (
+                <input name="customTo" aria-label="Varış noktası" value={formData.customTo} onChange={handleInputChange} placeholder="Varış noktası..." className={`${inputClass} mt-2`} required />
+              )}
+            </Field>
           </div>
 
-          {/* --- YENİ EKLENEN: SEYAHAT TİPİ --- */}
-          <div>
-            <label className="text-sm font-medium text-base-content/80 mb-3 flex items-center gap-2">
-              Seyahat Tipi
-            </label>
-            <div className="grid grid-cols-2 gap-3">
-              <button type="button" onClick={() => setTripType('oneWay')} className={`flex flex-col items-center p-3 border rounded-xl transition-all ${tripType === 'oneWay' ? 'border-info bg-info/10 ring-1 ring-info' : 'border-base-300 bg-base-100 hover:bg-base-200'}`}>
-                <span className="text-xl">➡️</span>
-                <span className="text-[10px] font-bold text-base-content/80 uppercase">Tek Yön</span>
-              </button>
-              <button type="button" onClick={() => setTripType('roundTrip')} className={`flex flex-col items-center p-3 border rounded-xl transition-all ${tripType === 'roundTrip' ? 'border-info bg-info/10 ring-1 ring-info' : 'border-base-300 bg-base-100 hover:bg-base-200'}`}>
-                <span className="text-xl">🔄</span>
-                <span className="text-[10px] font-bold text-base-content/80 uppercase">Gidiş Dönüş</span>
-              </button>
-            </div>
+          {/* SEYAHAT TİPİ + HIZLI ZAMAN */}
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[2fr_3fr]">
+            <ChoiceGroup label="Seyahat Tipi" className="grid grid-cols-2 gap-2.5">
+              <ChoiceTile selected={tripType === 'oneWay'} onClick={() => setTripType('oneWay')} icon={<ArrowLongRightIcon />} title="Tek Yön" />
+              <ChoiceTile selected={tripType === 'roundTrip'} onClick={() => setTripType('roundTrip')} icon={<ArrowsRightLeftIcon />} title="Gidiş Dönüş" />
+            </ChoiceGroup>
+            <ChoiceGroup label="Hızlı Zaman Seçimi" helper="Bugünün mesai dilimlerini tek tıkla doldurur." className="grid grid-cols-3 gap-2.5">
+              <ChoiceTile selected={isActive('08:30', '11:59')} onClick={() => setFlexibleTime('morning')} title="Öğleden Önce" description="08:30 – 12:00" />
+              <ChoiceTile selected={isActive('13:00', '17:30')} onClick={() => setFlexibleTime('afternoon')} title="Öğleden Sonra" description="13:00 – 17:30" />
+              <ChoiceTile selected={isActive('08:30', '17:30')} onClick={() => setFlexibleTime('fullDay')} title="Tüm Gün" description="08:30 – 17:30" />
+            </ChoiceGroup>
           </div>
 
-          {/* --- YENİ EKLENEN: ZAMAN ESNEKLİĞİ BUTONLARI --- */}
-          <div>
-            <label className=" text-sm font-medium text-base-content/80 mb-3 flex items-center gap-2">
-              <ClockIcon className="h-4 w-4 text-info" /> Hızlı Zaman Seçimi
-            </label>
-
-            <div className="grid grid-cols-3 gap-3">
-              <button type="button" onClick={() => setFlexibleTime('morning')} className={`flex flex-col items-center p-3 border rounded-xl transition-all ${formData.startTime.includes('08:30') && formData.endTime.includes('11:59') ? 'border-info bg-info/10 ring-1 ring-info' : 'border-base-300 bg-base-100 hover:bg-base-200'}`}>
-                <span className="text-xl">🌅</span>
-                <span className="text-[10px] font-bold text-base-content/80 uppercase">Öğleden Önce</span>
-              </button>
-              <button type="button" onClick={() => setFlexibleTime('afternoon')} className={`flex flex-col items-center p-3 border rounded-xl transition-all ${formData.startTime.includes('13:00') && formData.endTime.includes('17:30') ? 'border-info bg-info/10 ring-1 ring-info' : 'border-base-300 bg-base-100 hover:bg-base-200'}`}>
-                <span className="text-xl">☀️</span>
-                <span className="text-[10px] font-bold text-base-content/80 uppercase">Öğleden Sonra</span>
-              </button>
-              <button type="button" onClick={() => setFlexibleTime('fullDay')} className={`flex flex-col items-center p-3 border rounded-xl transition-all ${formData.startTime.includes('08:30') && formData.endTime.includes('17:30') ? 'border-info bg-info/10 ring-1 ring-info' : 'border-base-300 bg-base-100 hover:bg-base-200'}`}>
-                <span className="text-xl">📅</span>
-                <span className="text-[10px] font-bold text-base-content/80 uppercase">Tüm Gün</span>
-              </button>
-            </div>
-          </div>
-
-          {/* ZAMAN SEÇİMİ (Orijinal) */}
-          <div className={`grid grid-cols-1 ${tripType === 'roundTrip' ? 'md:grid-cols-2' : ''} gap-6`}>
-            <div>
-              <label className="block text-sm font-medium text-base-content/80">Gidiş Zamanı</label>
-              <input type="datetime-local" name="startTime" value={formData.startTime} onChange={handleInputChange} required className="mt-1 block w-full rounded-lg border border-base-300 bg-base-100 text-base-content px-4 py-3 outline-none focus:ring-primary" />
-            </div>
+          {/* ZAMAN */}
+          <div className={`grid grid-cols-1 gap-5 ${tripType === 'roundTrip' ? 'md:grid-cols-2' : ''}`}>
+            <Field label="Gidiş Tarih & Saati" htmlFor="startTime" required helper="En az 2 saat önceden talep açılması önerilir." helperTone="info">
+              <input id="startTime" type="datetime-local" name="startTime" value={formData.startTime} onChange={handleInputChange} required className={inputClass} />
+            </Field>
             {tripType === 'roundTrip' && (
-              <div>
-                <label className="block text-sm font-medium text-base-content/80">Dönüş Zamanı</label>
-                <input type="datetime-local" name="endTime" value={formData.endTime} onChange={handleInputChange} required className="mt-1 block w-full rounded-lg border border-base-300 bg-base-100 text-base-content px-4 py-3 outline-none focus:ring-primary" />
-              </div>
+              <Field label="Dönüş Tarih & Saati" htmlFor="endTime" required helper="Dönüş saati gidişten sonra olmalıdır.">
+                <input id="endTime" type="datetime-local" name="endTime" value={formData.endTime} onChange={handleInputChange} required className={inputClass} />
+              </Field>
             )}
           </div>
 
-          {/* AÇIKLAMA VE CHECKBOX (Orijinal) */}
-          <div>
-            <label className="block text-sm font-medium text-base-content/80">Açıklama</label>
-            <textarea name="purpose" rows={3} value={formData.purpose} onChange={handleInputChange} required className="mt-1 block w-full rounded-lg border border-base-300 bg-base-100 text-base-content px-4 py-3 outline-none focus:ring-primary" placeholder="Talep amacını belirtiniz..." />
-          </div>
+          {/* AÇIKLAMA */}
+          <Field label="Görev Açıklaması" htmlFor="purpose" required>
+            <textarea id="purpose" name="purpose" rows={3} value={formData.purpose} onChange={handleInputChange} required className={textareaClass} placeholder="Talep amacını belirtiniz..." />
+          </Field>
 
-          <div className="flex items-center">
-            <input id="carry" type="checkbox" name="willCarryItems" checked={formData.willCarryItems} onChange={handleInputChange} className="h-4 w-4 rounded border-base-300 text-primary focus:ring-primary" />
-            <label htmlFor="carry" className="ml-2 block text-sm font-medium text-base-content">Eşya veya bagaj taşınacak</label>
-          </div>
+          <label htmlFor="carry" className="flex w-fit cursor-pointer items-center gap-2.5 text-[13px] font-medium text-base-content">
+            <input id="carry" type="checkbox" name="willCarryItems" checked={formData.willCarryItems} onChange={handleInputChange} className="checkbox checkbox-primary checkbox-sm rounded-[5px]" />
+            Eşya veya bagaj taşınacak
+          </label>
 
-          <div className="border-t border-base-200 pt-6">
-            <button type="submit" disabled={loading} className="w-full bg-primary text-primary-content py-4 rounded-lg text-lg font-bold hover:brightness-90 shadow-md transition-all disabled:opacity-50">
-              {loading ? "Talebiniz Gönderiliyor..." : "Talebi Oluştur"}
-            </button>
-          </div>
+          <FormActions onCancel={onCancel} submitLabel="Araç Talebini Gönder" loading={loading} loadingLabel="Talebiniz Gönderiliyor..." />
         </form>
-      </div>
+      </FormCard>
     </div>
   );
 }

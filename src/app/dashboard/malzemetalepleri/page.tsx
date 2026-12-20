@@ -2,8 +2,11 @@
 
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { ShoppingBagIcon } from '@heroicons/react/24/outline';
 import MalzemeTalepPool from '@/src/components/forms/MalzemeTalepPool';
+import MalzemeTaleplerimView from '@/src/components/forms/MalzemeTaleplerimView';
+
+// Onay yetkisi olan roller havuz (kontrol) görünümünü kullanır; diğerleri kendi taleplerini görür
+const REVIEWER_ROLES = ['admin', 'supervisor', 'amir', 'kanit_sorumlu', 'mali_isler'];
 import MalzemeTalepForm, { IUser } from '@/src/components/forms/MalzemeTalepForm';
 
 export default function MalzemeTalepleriPage() {
@@ -28,18 +31,26 @@ export default function MalzemeTalepleriPage() {
   };
 
   return (
-    <div className="w-full max-w-[1750px] mx-auto p-2.5 sm:p-4 md:p-6 space-y-6">
+    <div className="w-full max-w-[1750px] mx-auto space-y-6">
       {loading ? (
         <div className="flex flex-col items-center justify-center p-16 space-y-4">
           <span className="loading loading-spinner loading-lg text-primary"></span>
           <p className="text-xs font-semibold text-base-content/60 animate-pulse">Malzeme talepleri yükleniyor...</p>
         </div>
       ) : (
-        <MalzemeTalepPool
-          key={refreshKey}
-          currentUser={currentUser}
-          onOpenNewFormModal={currentUser?.canCreateMaterialRequest ? () => setIsNewFormModalOpen(true) : undefined}
-        />
+        REVIEWER_ROLES.includes(currentUser?.role ?? '') ? (
+          <MalzemeTalepPool
+            key={refreshKey}
+            currentUser={currentUser}
+            onOpenNewFormModal={currentUser?.canCreateMaterialRequest ? () => setIsNewFormModalOpen(true) : undefined}
+          />
+        ) : (
+          <MalzemeTaleplerimView
+            key={refreshKey}
+            currentUser={currentUser}
+            onOpenNewFormModal={currentUser?.canCreateMaterialRequest ? () => setIsNewFormModalOpen(true) : undefined}
+          />
+        )
       )}
 
       <MalzemeTalepForm

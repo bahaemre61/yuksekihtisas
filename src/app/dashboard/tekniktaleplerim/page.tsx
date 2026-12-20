@@ -1,9 +1,11 @@
 'use client'; 
 
 import { useEffect, useState, useMemo } from 'react';
+import Link from 'next/link';
 import axios from 'axios';
-import { TrashIcon, PencilSquareIcon, XMarkIcon, EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
+import { PlusIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { StatusBadge as UiStatusBadge, requestStatusKey } from '@/src/components/ui';
+import { Field, inputClass, selectClass, textareaClass } from '@/src/components/forms/FormUI';
 
 enum RequestStatus {
   PENDING = 'pending',
@@ -26,23 +28,36 @@ interface ITechnicalRequest {
 }
 
 const StatusBadge = ({ status }: { status: RequestStatus }) => (
-  <UiStatusBadge status={requestStatusKey(status)}>{requestStatusKey(status) ? undefined : status}</UiStatusBadge>
+  <UiStatusBadge size="sm" status={requestStatusKey(status)}>
+    {status === RequestStatus.ASSIGNED ? 'İşleme Alındı' : requestStatusKey(status) ? undefined : status}
+  </UiStatusBadge>
 );
 
 const PriorityBadge = ({ priority }: { priority: string }) => {
   if (priority === 'HIGH') return <UiStatusBadge status="acil" size="sm">ACİL</UiStatusBadge>;
-  if (priority === 'MEDIUM') return <UiStatusBadge tone="warning" icon={null} size="sm">Orta</UiStatusBadge>;
-  return <UiStatusBadge tone="success" icon={null} size="sm">Düşük</UiStatusBadge>;
+  if (priority === 'MEDIUM') return <UiStatusBadge status="beklemede" size="sm">Orta Öncelik</UiStatusBadge>;
+  return <UiStatusBadge status="tamamlandi" size="sm">Düşük</UiStatusBadge>;
 };
 
-const formatTRDate = (dateString : string) =>{
-  return new Date(dateString).toLocaleString('tr-TR',{
-    day : 'numeric',
-    month : 'long',
-    hour : '2-digit',
-    minute : '2-digit'
-  })
-}
+/** "Bugün 10:15" / "16 Aralık" */
+const formatWhen = (value: string) => {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  if (d.toDateString() === new Date().toDateString()) {
+    return `Bugün ${d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`;
+  }
+  return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' });
+};
+
+type FilterKey = 'all' | RequestStatus;
+const FILTERS: { key: FilterKey; label: string }[] = [
+  { key: 'all', label: 'Tümü' },
+  { key: RequestStatus.PENDING, label: 'Beklemede' },
+  { key: RequestStatus.ASSIGNED, label: 'İşleme Alındı' },
+  { key: RequestStatus.COMPLETED, label: 'Tamamlandı' },
+  { key: RequestStatus.CANCELLED, label: 'İptal Edildi' },
+];
+
 
 export default function MyRequestsPage() {
   const [requests, setRequests] = useState<ITechnicalRequest[]>([]);
@@ -61,7 +76,7 @@ export default function MyRequestsPage() {
   const [locations, setLocations] = useState<string[]>([]);
   const [locationsLoading, setLocationsLoading] = useState(true);
   const [canSelectHighPriority, setCanSelectHighPriority] = useState(false);
-  const [showCancelled, setShowCancelled] = useState(false);
+  const [filter, setFilter] = useState<FilterKey>('all');
 
   // Verileri Çek
   useEffect(() => {
@@ -111,13 +126,20 @@ export default function MyRequestsPage() {
     checkUserRole();
   }, []); 
 
-  const filteredRequests = useMemo(() => {
-    let result = requests;
-    if (!showCancelled) {
-      result = result.filter(r => r.status !== RequestStatus.CANCELLED);
+  // "Tümü" iptal edilenleri göstermez (eski "İptalleri Gizle" varsayılanı); iptaller kendi sekmesinde
+  const counts = useMemo(() => {
+    const c: Record<FilterKey, number> = { all: 0, pending: 0, assigned: 0, completed: 0, cancelled: 0 };
+    for (const r of requests) {
+      if (r.status !== RequestStatus.CANCELLED) c.all++;
+      if (r.status in c) c[r.status]++;
     }
-    return result;
-  }, [requests, showCancelled]);
+    return c;
+  }, [requests]);
+
+  const filteredRequests = useMemo(
+    () => (filter === 'all' ? requests.filter(r => r.status !== RequestStatus.CANCELLED) : requests.filter(r => r.status === filter)),
+    [requests, filter]
+  );
 
   // İptal Fonksiyonu
   const handleCancel = async(requestId: string) =>{
@@ -184,207 +206,183 @@ export default function MyRequestsPage() {
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center h-64">
-        <svg className="h-8 w-8 animate-spin text-primary" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-        </svg>
+      <div className="flex h-64 items-center justify-center" role="status" aria-label="Yükleniyor">
+        <span className="loading loading-spinner loading-lg text-primary" />
       </div>
     );
   }
 
   if (error) {
      return (
-       <div className="rounded-md bg-status-danger-bg p-4 border border-status-danger-border">
+       <div className="rounded-xl border border-status-danger-border bg-status-danger-bg p-4" role="alert">
          <p className="text-sm font-medium text-status-danger-fg">{error}</p>
        </div>
      );
   }
 
   return (
-    <div className="bg-base-100 p-6 rounded-lg shadow-lg max-w-5xl mx-auto">
-      <div className="flex flex-col sm:flex-row justify-between items-center mb-6 gap-4">
-        <h2 className="text-2xl font-semibold text-base-content">Teknik Taleplerim</h2>
-        <button 
-          onClick={() => setShowCancelled(!showCancelled)}
-          className="flex items-center gap-2 text-xs font-semibold text-base-content/60 hover:text-primary transition-colors"
-        >
-          {showCancelled ? <EyeSlashIcon className="h-4 w-4" /> : <EyeIcon className="h-4 w-4" />}
-          {showCancelled ? 'İptalleri Gizle' : 'İptalleri Göster'}
-        </button>
-      </div>
-      
-      {filteredRequests.length === 0 ? (
-        <div className="text-center text-base-content/60 py-10 border-2 border-dashed border-base-300 rounded-lg">
-          <p>Henüz gösterilecek bir teknik destek talebiniz bulunmuyor.</p>
+    <div className="mx-auto max-w-[1200px] space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-[26px] font-bold leading-tight text-base-content">Teknik Taleplerim</h1>
+          <p className="mt-1 text-sm text-base-content/60">
+            Bilgi İşlem (BT) ve Teknik Yapı arıza kayıtlarınızı öncelik ve sorumlu personel bilgisiyle takip edin.
+          </p>
         </div>
-      ) : (
-        <div className="space-y-5">
-          {filteredRequests.map((req) => (
-            <div key={req._id} className={`border border-base-200 rounded-lg p-4 shadow-sm transition-shadow hover:shadow-md ${req.status === RequestStatus.CANCELLED ? 'opacity-60 bg-base-200' : 'bg-base-100'}`}>
-              <div className="flex flex-col sm:flex-row justify-between sm:items-start">
-                
-                {/* SOL TARAFTAKİ DETAYLAR */}
-                <div className="flex-1 mb-4 sm:mb-0 pr-4">
-                  <div className="flex items-center gap-2 mb-1">
-                    <h3 className="text-lg font-semibold text-base-content">{req.title}</h3>
+        <Link
+          href="/dashboard/talep-olustur"
+          className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-content shadow-sm transition-colors hover:bg-primary/90"
+        >
+          <PlusIcon className="size-4" aria-hidden /> Yeni Teknik Talep
+        </Link>
+      </div>
+
+      {/* Filtre çubuğu */}
+      <div role="tablist" aria-label="Durum filtresi" className="flex flex-wrap gap-2 rounded-2xl border border-base-300 bg-base-100 p-3 shadow-sm">
+        {FILTERS.map((f) => {
+          const active = filter === f.key;
+          return (
+            <button
+              key={f.key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setFilter(f.key)}
+              className={`inline-flex h-9 items-center rounded-lg px-3.5 text-[13px] font-semibold transition-colors ${
+                active ? 'bg-primary text-primary-content shadow-sm' : 'bg-base-200 text-base-content/80 hover:bg-base-300/70'
+              }`}
+            >
+              {f.label} ({counts[f.key]})
+            </button>
+          );
+        })}
+      </div>
+
+      <section className="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm sm:p-5">
+        {filteredRequests.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-base-300 bg-base-200/50 py-10 text-center text-sm text-base-content/60">
+            Bu filtrede gösterilecek teknik destek talebiniz bulunmuyor.
+          </p>
+        ) : (
+          <ul className="space-y-3">
+            {filteredRequests.map((req) => {
+              const cancelled = req.status === RequestStatus.CANCELLED;
+              const staff = (req.technicalStaff ?? [])
+                .map((s) => (s.title ? `${s.name} (${s.title})` : s.name))
+                .join(', ');
+              return (
+                <li
+                  key={req._id}
+                  className={`flex flex-col gap-3 rounded-xl border px-4 py-3.5 transition-colors sm:flex-row sm:items-center sm:justify-between ${
+                    cancelled ? 'border-base-300 bg-base-200/60 opacity-70' : 'border-base-300 bg-base-200/50 hover:bg-base-200'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <h2 className="text-[15px] font-bold text-base-content">{req.title}</h2>
+                    <p className="mt-1 text-[13px] text-base-content/70">
+                      {req.category === 'it' ? 'Bilgi İşlem (IT)' : 'Teknik Yapı'}
+                      <span className="mx-1.5 text-base-content/40">·</span>
+                      {req.location}
+                      <span className="mx-1.5 text-base-content/40">·</span>
+                      {formatWhen(req.createdAt)}
+                    </p>
+                    {req.description && (
+                      <p className="mt-0.5 line-clamp-1 text-xs text-base-content/55">{req.description}</p>
+                    )}
+                    <p className={`mt-1 text-xs font-semibold ${cancelled ? 'text-base-content/60' : 'text-primary'}`}>
+                      {cancelled
+                        ? 'Talep iptal edildi'
+                        : staff
+                          ? `Atanan: ${staff}${req.status === RequestStatus.COMPLETED ? ' · Çözüldü' : ''}`
+                          : 'Personel ataması bekleniyor'}
+                    </p>
+                  </div>
+
+                  <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
                     <PriorityBadge priority={req.priority} />
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${req.category === 'it' ? 'bg-info/10 text-info border-info/30' : 'bg-warning/10 text-warning border-warning/30'}`}>
-                      {req.category === 'it' ? 'Bilgi İşlem' : 'Teknik Servis'}
-                    </span>
-                  </div>
-                  
-                  <p className="text-sm text-base-content/70 mb-2 line-clamp-2">
-                    {req.description}
-                  </p>
-
-                  <div className="flex flex-wrap gap-4 text-sm text-base-content/60 mt-3">
-                    <div className="flex items-center gap-1">
-                        <span className="font-bold text-base-content/80">Konum:</span> {req.location}
-                    </div>
-                    <div className="flex items-center gap-1">
-                        <span className="font-bold text-base-content/80">Tarih:</span> {formatTRDate(req.createdAt)}
-                    </div>
-                  </div>
-                </div>             
-
-                {/* SAĞ TARAFTAKİ STATÜ VE PERSONEL LİSTESİ */}
-                <div className="shrink-0 ml-0 sm:ml-4 sm:text-right space-y-3 flex flex-col items-start sm:items-end">
-                  <StatusBadge status={req.status} />
-                  
-                  {/* 2. GÜNCELLEME BURADA: Personel Listesi */}
-                  <div className="text-sm text-base-content/60 flex flex-col items-start sm:items-end">
-                    <strong className="mb-1">Teknik Ekip:</strong>
-                    
-                    {req.technicalStaff && req.technicalStaff.length > 0 ? (
-                        <div className="flex flex-col gap-1 sm:items-end">
-                            {req.technicalStaff.map((staff, idx) => (
-                                <span key={idx} className="bg-base-200 text-base-content px-2 py-0.5 rounded text-xs font-medium border border-base-200">
-                                    {staff.name}
-                                </span>
-                            ))}
-                        </div>
-                    ) : (
-                        <span className="italic text-base-content/50"> Henüz Atanmadı </span>
+                    <StatusBadge status={req.status} />
+                    {req.status === RequestStatus.PENDING && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(req)}
+                          className="inline-flex h-9 items-center rounded-lg border border-base-300 bg-base-100 px-3.5 text-[13px] font-semibold text-base-content transition-colors hover:bg-base-200"
+                        >
+                          Düzenle
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCancel(req._id)}
+                          className="inline-flex h-9 items-center rounded-lg bg-secondary px-3.5 text-[13px] font-semibold text-secondary-content transition-colors hover:bg-secondary/90"
+                        >
+                          İptal
+                        </button>
+                      </>
                     )}
                   </div>
-
-                  {req.status === RequestStatus.PENDING && (
-                    <div className="mt-3 flex items-center justify-end sm:justify-start gap-2">
-                      <button 
-                        onClick={() => openEditModal(req)}
-                        className='text-primary hover:text-brand-navy-hover transition-colors p-1'
-                        title="Düzenle"
-                      >
-                        <PencilSquareIcon className='h-5 w-5' />
-                      </button>
-                      <button 
-                        onClick={() => handleCancel(req._id)}
-                        className='text-error hover:text-brand-bordo-hover transition-colors p-1'
-                        title="İptal Et"
-                      >
-                        <TrashIcon className='h-5 w-5' />
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
 
       {/* Düzenleme Modalı */}
       {editingRequest && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="bg-base-100 rounded-xl shadow-xl w-full max-w-md overflow-hidden">
-            <div className="flex justify-between items-center p-4 border-b border-base-200 bg-base-200/50">
-              <h3 className="font-semibold text-base-content text-lg">Talebi Düzenle</h3>
-              <button onClick={closeEditModal} className="text-base-content/50 hover:text-base-content/70 transition-colors">
-                <XMarkIcon className="h-6 w-6" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="edit-title">
+          <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-base-300 bg-base-100 shadow-xl">
+            <div className="flex items-center justify-between border-b border-base-300 px-5 py-4">
+              <h3 id="edit-title" className="text-[16px] font-bold text-base-content">Talebi Düzenle</h3>
+              <button type="button" onClick={closeEditModal} aria-label="Kapat" className="rounded-lg p-1 text-base-content/50 transition-colors hover:bg-base-200 hover:text-base-content">
+                <XMarkIcon className="size-5" />
               </button>
             </div>
-            
-            <form onSubmit={handleEditSubmit} className="p-4 space-y-4 text-left">
-              <div>
-                <label className="block text-sm font-medium text-base-content/80 mb-1">Başlık</label>
-                <input 
-                  type="text" 
-                  name="title"
-                  required
-                  value={editFormData.title} 
-                  onChange={handleInputChange}
-                  className="w-full border border-base-300 rounded-md p-2 text-sm focus:ring-focus focus:border-focus"
-                />
-              </div>
-              
-              <div>
-                <label className="block text-sm font-medium text-base-content/80 mb-1">Açıklama</label>
-                <textarea 
-                  name="description"
-                  required
-                  rows={3}
-                  value={editFormData.description} 
-                  onChange={handleInputChange}
-                  className="w-full border border-base-300 rounded-md p-2 text-sm focus:ring-focus focus:border-focus"
-                />
+
+            <form onSubmit={handleEditSubmit} className="space-y-4 p-5 text-left">
+              <Field label="Konu Başlığı" htmlFor="edit-title-input" required>
+                <input id="edit-title-input" type="text" name="title" required value={editFormData.title} onChange={handleInputChange} className={inputClass} />
+              </Field>
+
+              <Field label="Arıza Detayı" htmlFor="edit-description" required>
+                <textarea id="edit-description" name="description" required rows={3} value={editFormData.description} onChange={handleInputChange} className={textareaClass} />
+              </Field>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Yerleşke" htmlFor="edit-location" required>
+                  <select id="edit-location" name="location" value={editFormData.location} onChange={handleInputChange} required className={selectClass}>
+                    <option value="">{locationsLoading ? 'Yükleniyor...' : 'Seçiniz'}</option>
+                    {locations.map((loc, index) => <option key={index} value={loc}>{loc}</option>)}
+                    <option value="other">+ DİĞER (Elle Gir)</option>
+                  </select>
+                  {editFormData.location === 'other' && (
+                    <input type="text" name="customLocation" aria-label="Konum" value={editFormData.customLocation} onChange={handleInputChange} placeholder="Lütfen konumu belirtin..." className={`${inputClass} mt-2`} required />
+                  )}
+                </Field>
+
+                <Field label="Öncelik" htmlFor="edit-priority">
+                  <select id="edit-priority" name="priority" value={editFormData.priority} onChange={handleInputChange} className={selectClass}>
+                    <option value="LOW">Düşük</option>
+                    <option value="MEDIUM">Orta</option>
+                    {canSelectHighPriority && <option value="HIGH">Acil</option>}
+                  </select>
+                </Field>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-base-content/80 mb-1">Konum</label>
-                <select 
-                  name="location" 
-                  value={editFormData.location} 
-                  onChange={handleInputChange} 
-                  required 
-                  className="w-full border border-base-300 rounded-md p-2 text-sm focus:ring-focus focus:border-focus"
-                >
-                  <option value="">{locationsLoading ? 'Yükleniyor...' : 'Seçiniz'}</option>
-                  {locations.map((loc, index) => <option key={index} value={loc}>{loc}</option>)}
-                  <option value="other" className="font-bold text-primary">+ DİĞER (Elle Gir)</option>
-                </select>
-                {editFormData.location === 'other' && (
-                  <input 
-                    type="text" 
-                    name="customLocation"
-                    value={editFormData.customLocation} 
-                    onChange={handleInputChange}
-                    placeholder="Lütfen konumu belirtin..." 
-                    className="mt-2 block w-full rounded-md border border-base-300 px-4 py-2 text-sm outline-none focus:ring-focus" 
-                    required 
-                  />
-                )}
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-base-content/80 mb-1">Öncelik</label>
-                <select
-                  name="priority"
-                  value={editFormData.priority}
-                  onChange={handleInputChange}
-                  className="w-full border border-base-300 rounded-md p-2 text-sm focus:ring-focus focus:border-focus"
-                >
-                  <option value="LOW">Düşük</option>
-                  <option value="MEDIUM">Orta</option>
-                  {canSelectHighPriority && <option value="HIGH">Acil</option>}
-                </select>
-              </div>
-              
-              <div className="pt-4 flex justify-end gap-3 border-t border-base-200">
-                <button 
-                  type="button" 
+              <div className="flex justify-end gap-2.5 border-t border-base-300 pt-4">
+                <button
+                  type="button"
                   onClick={closeEditModal}
-                  className="px-4 py-2 text-sm font-medium text-base-content/80 bg-base-100 border border-base-300 rounded-md hover:bg-base-200"
                   disabled={isSubmitting}
+                  className="inline-flex h-10 items-center rounded-lg border border-base-300 bg-base-100 px-4 text-[13px] font-semibold text-base-content transition-colors hover:bg-base-200"
                 >
-                  İptal
+                  Vazgeç
                 </button>
-                <button 
-                  type="submit" 
+                <button
+                  type="submit"
                   disabled={isSubmitting}
-                  className="px-4 py-2 text-sm font-medium text-primary-content bg-primary border border-transparent rounded-md shadow-sm hover:brightness-90 disabled:opacity-50"
+                  className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-5 text-[13px] font-semibold text-primary-content shadow-sm transition-colors hover:bg-primary/90 disabled:opacity-60"
                 >
+                  {isSubmitting && <span className="loading loading-spinner loading-xs" aria-hidden />}
                   {isSubmitting ? 'Kaydediliyor...' : 'Kaydet'}
                 </button>
               </div>

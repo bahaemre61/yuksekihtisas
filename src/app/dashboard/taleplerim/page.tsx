@@ -1,9 +1,11 @@
 'use client';
 
 import { useEffect, useState, useMemo } from 'react';
+import Link from 'next/link';
 import axios from 'axios';
-import { TrashIcon, EyeIcon, EyeSlashIcon, PencilSquareIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { PlusIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { StatusBadge as UiStatusBadge, requestStatusKey } from '@/src/components/ui';
+import { Field, inputClass, selectClass } from '@/src/components/forms/FormUI';
 
 enum RequestStatus {
   PENDING = 'pending',
@@ -37,17 +39,39 @@ interface IVehicleRequest {
 }
 
 const StatusBadge = ({ status }: { status: RequestStatus }) => (
-  <UiStatusBadge status={requestStatusKey(status)}>{requestStatusKey(status) ? undefined : status}</UiStatusBadge>
+  <UiStatusBadge size="sm" status={requestStatusKey(status)}>{requestStatusKey(status) ? undefined : status}</UiStatusBadge>
 );
 
 const formatTRDate = (dateString: string) => {
   return new Date(dateString).toLocaleString('tr-TR', { day: '2-digit', month: 'long', hour: '2-digit', minute: '2-digit' });
 };
 
+const timeTR = (d: Date) => d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+
+/** "17 Aralık 2026 · 14:30 – 16:30" (aynı gün) / iki ayrı tarih */
+const formatRange = (startStr: string, endStr: string) => {
+  const start = new Date(startStr);
+  const end = new Date(endStr);
+  if (Number.isNaN(start.getTime())) return '';
+  const day = (d: Date) => d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
+  if (Number.isNaN(end.getTime()) || end.getTime() - start.getTime() <= 60 * 1000) return `${day(start)} · ${timeTR(start)}`;
+  if (start.toDateString() === end.toDateString()) return `${day(start)} · ${timeTR(start)} – ${timeTR(end)}`;
+  return `${day(start)} ${timeTR(start)} – ${day(end)} ${timeTR(end)}`;
+};
+
+type FilterKey = 'all' | RequestStatus;
+const FILTERS: { key: FilterKey; label: string }[] = [
+  { key: 'all', label: 'Tümü' },
+  { key: RequestStatus.PENDING, label: 'Beklemede' },
+  { key: RequestStatus.ASSIGNED, label: 'Atandı' },
+  { key: RequestStatus.COMPLETED, label: 'Tamamlandı' },
+  { key: RequestStatus.CANCELLED, label: 'İptal Edildi' },
+];
+
 export default function MyRequestsPage() {
   const [requests, setRequests] = useState<IVehicleRequest[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showCancelled, setShowCancelled] = useState(false);
+  const [filter, setFilter] = useState<FilterKey>('all');
 
   const [editingRequest, setEditingRequest] = useState<IVehicleRequest | null>(null);
   const [editFormData, setEditFormData] = useState({
@@ -93,12 +117,20 @@ export default function MyRequestsPage() {
   }, []);
 
   // ✅ SIRALAMA VE FİLTRELEME (useMemo ile performanslı)
-  const filteredAndSortedRequests = useMemo(() => {
-    let result = requests;
-    if (!showCancelled) {
-      // Yönetim tarafından nedenle iptal edilenler gizlenmez: kullanıcı sonucu görebilmeli
-      result = result.filter(r => r.status !== RequestStatus.CANCELLED || !!r.cancelReason);
+  // "Tümü": kullanıcının kendi iptal ettikleri gizlenir; yönetim tarafından nedenle iptal edilenler
+  // gizlenmez (kullanıcı sonucu görebilmeli). Tüm iptaller "İptal Edildi" sekmesindedir.
+  const inAll = (r: IVehicleRequest) => r.status !== RequestStatus.CANCELLED || !!r.cancelReason;
+  const counts = useMemo(() => {
+    const c: Record<FilterKey, number> = { all: 0, pending: 0, assigned: 0, completed: 0, cancelled: 0 };
+    for (const r of requests) {
+      if (inAll(r)) c.all++;
+      if (r.status in c) c[r.status]++;
     }
+    return c;
+  }, [requests]);
+
+  const filteredAndSortedRequests = useMemo(() => {
+    const result = filter === 'all' ? requests.filter(inAll) : requests.filter(r => r.status === filter);
 
     return [...result].sort((a, b) => {
       if (statusPriority[a.status] !== statusPriority[b.status]) {
@@ -106,7 +138,7 @@ export default function MyRequestsPage() {
       }
       return new Date(a.startTime).getTime() - new Date(b.startTime).getTime();
     });
-  }, [requests, showCancelled]);
+  }, [requests, filter]);
 
   const handleCancel = async (id: string) => {
     if (!confirm("Bu talebi iptal etmek istediğinize emin misiniz?")) return;
@@ -219,230 +251,214 @@ export default function MyRequestsPage() {
   };
 
   if (loading) return (
-    <div className="flex justify-center items-center h-64">
-      <div className="h-8 w-8 animate-spin border-4 border-primary border-t-transparent rounded-full"></div>
+    <div className="flex h-64 items-center justify-center" role="status" aria-label="Yükleniyor">
+      <span className="loading loading-spinner loading-lg text-primary" />
     </div>
   );
 
   return (
-    <div className="bg-base-100 p-6 rounded-lg shadow-lg">
-      <div className="flex flex-col sm:flex-row justify-between items-center mb-6 gap-4">
-        <h2 className="text-2xl font-semibold text-base-content">Araç Taleplerim</h2>
-        <button
-          onClick={() => setShowCancelled(!showCancelled)}
-          className="flex items-center gap-2 text-xs font-semibold text-base-content/50 hover:text-primary transition-colors"
+    <div className="mx-auto max-w-[1200px] space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-[26px] font-bold leading-tight text-base-content">Araç Taleplerim</h1>
+          <p className="mt-1 text-sm text-base-content/60">
+            Oluşturduğunuz tüm araç tahsis taleplerini durumuna göre filtreleyin, düzenleyin veya iptal edin.
+          </p>
+        </div>
+        <Link
+          href="/dashboard/talep-olustur"
+          className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-content shadow-sm transition-colors hover:bg-primary/90"
         >
-          {showCancelled ? <EyeSlashIcon className="h-4 w-4" /> : <EyeIcon className="h-4 w-4" />}
-          {showCancelled ? 'İptalleri Gizle' : 'İptalleri Göster'}
-        </button>
+          <PlusIcon className="size-4" aria-hidden /> Yeni Araç Talebi
+        </Link>
       </div>
 
-      {filteredAndSortedRequests.length === 0 ? (
-        <div className="text-center text-base-content/50 py-10 border-2 border-dashed border-base-300 rounded-lg">
-          <p>Henüz gösterilecek bir talebiniz bulunmuyor.</p>
+      {/* Filtre çubuğu */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-base-300 bg-base-100 p-3 shadow-sm">
+        <div role="tablist" aria-label="Durum filtresi" className="flex flex-wrap gap-2">
+          {FILTERS.map((f) => {
+            const active = filter === f.key;
+            return (
+              <button
+                key={f.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setFilter(f.key)}
+                className={`inline-flex h-9 items-center rounded-lg px-3.5 text-[13px] font-semibold transition-colors ${
+                  active ? 'bg-primary text-primary-content shadow-sm' : 'bg-base-200 text-base-content/80 hover:bg-base-300/70'
+                }`}
+              >
+                {f.label} ({counts[f.key]})
+              </button>
+            );
+          })}
         </div>
-      ) : (
-        <div className="space-y-5">
-          {filteredAndSortedRequests.map((req) => (
-            <div
-              key={req._id}
-              className={`
-                border border-base-200 rounded-lg p-4 shadow-sm transition-all duration-300
-                ${req.status === RequestStatus.PENDING
-                  ? 'hover:shadow-[0_0_15px_rgba(250,204,21,0.4)] hover:border-warning bg-base-100'
-                  : 'hover:shadow-md bg-base-100'}
-                ${req.status === RequestStatus.ASSIGNED
-                  ? 'hover:shadow-[0_0_15px_rgba(59,130,246,0.4)] hover:border-info bg-base-100'
-                  : 'hover:shadow-md bg-base-100'}
-                ${req.status === RequestStatus.COMPLETED
-                  ? 'hover:shadow-[0_0_15px_rgba(34,197,94,0.4)] hover:border-success bg-base-100'
-                  : 'hover:shadow-md bg-base-100'}
-                ${req.status === RequestStatus.CANCELLED ? (req.cancelReason ? 'bg-base-200/50' : 'opacity-60 bg-base-200/50') : ''}
-              `}
-            >
-              <div className="flex flex-col sm:flex-row justify-between sm:items-start">
-                <div className="flex-1 mb-4 sm:mb-0">
-                  <h3 className="text-lg font-semibold text-base-content">{req.purpose}</h3>
-                  <p className="text-sm text-base-content/70 mt-1">
-                    <span className="font-bold">Güzergah:</span> {req.fromLocation} &rarr; {req.toLocation}
-                  </p>
-                  <p className="text-sm text-base-content/50 mt-2">
-                    <span className="font-medium">Gidiş:</span> {formatTRDate(req.startTime)}
-                    <br />
-                    <span className="font-medium">Dönüş:</span> {formatTRDate(req.endTime)}
-                  </p>
-                  <p className="text-sm text-base-content/50">
-                    <strong>Eşyalı:</strong> {req.willCarryItems ? 'Evet' : 'Hayır'}
-                  </p>
-                </div>
-                <div className="shrink-0 ml-0 sm:ml-4 sm:text-right space-y-2">
-                  <StatusBadge status={req.status} />
-                  <p className="text-sm text-base-content/50">
-                    <strong>Şoför:</strong> {req.assignedDriver ? req.assignedDriver.name : '—'}
-                  </p>
-                  {req.status === RequestStatus.PENDING && (
-                    <div className="mt-2 flex items-center justify-end sm:justify-start gap-2">
-                      <button
-                        onClick={() => openEditModal(req)}
-                        className='text-info hover:text-info/80 transition-colors p-1'
-                        title="Düzenle"
-                      >
-                        <PencilSquareIcon className='h-5 w-5' />
-                      </button>
-                      <button
-                        onClick={() => handleCancel(req._id)}
-                        className='text-error hover:text-error/80 transition-colors p-1'
-                        title="İptal Et"
-                      >
-                        <TrashIcon className='h-5 w-5' />
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
+        <p className="px-1 text-xs text-base-content/60">Sıralama: Öncelik &amp; Yaklaşan Tarih</p>
+      </div>
 
-              {req.status === RequestStatus.CANCELLED && req.cancelReason && (
-                <div className="mt-4 rounded-lg border-l-4 border-error bg-error/10 p-3" role="note">
-                  <p className="text-xs font-bold uppercase tracking-wide text-error">Talebiniz yönetim tarafından iptal edildi</p>
-                  <p className="mt-1 whitespace-pre-line text-sm text-base-content">{req.cancelReason}</p>
-                  {req.cancelledAt && (
-                    <p className="mt-1 text-xs text-base-content/50">{formatTRDate(req.cancelledAt)}</p>
-                  )}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
+      {/* Liste */}
+      <section className="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm sm:p-5">
+        {filteredAndSortedRequests.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-base-300 bg-base-200/50 py-10 text-center text-sm text-base-content/60">
+            Bu filtrede gösterilecek talebiniz bulunmuyor.
+          </p>
+        ) : (
+          <ul className="space-y-3">
+            {filteredAndSortedRequests.map((req) => {
+              const cancelled = req.status === RequestStatus.CANCELLED;
+              const adminCancelled = cancelled && !!req.cancelReason;
+              const driver = req.assignedDriver?.name;
+              return (
+                <li
+                  key={req._id}
+                  className={`flex flex-col gap-3 rounded-xl border px-4 py-3.5 transition-colors sm:flex-row sm:items-center sm:justify-between ${
+                    adminCancelled
+                      ? 'border-status-danger-border bg-status-danger-bg'
+                      : cancelled
+                        ? 'border-base-300 bg-base-200/60 opacity-70'
+                        : 'border-base-300 bg-base-200/50 hover:bg-base-200'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <h2 className="text-[15px] font-bold text-base-content">{req.purpose}</h2>
+                    <p className="mt-1 text-[13px] text-base-content/70">
+                      {req.fromLocation} → {req.toLocation}
+                      <span className="mx-1.5 text-base-content/40">·</span>
+                      {formatRange(req.startTime, req.endTime)}
+                      {req.willCarryItems && (
+                        <>
+                          <span className="mx-1.5 text-base-content/40">·</span>Eşya Taşınacak
+                        </>
+                      )}
+                    </p>
+                    {adminCancelled ? (
+                      <p className="mt-1 whitespace-pre-line text-xs font-semibold text-status-danger-fg">
+                        Yönetim İptal Nedeni: {req.cancelReason}
+                        {req.cancelledAt && <span className="font-normal opacity-80"> · {formatTRDate(req.cancelledAt)}</span>}
+                      </p>
+                    ) : cancelled ? (
+                      <p className="mt-1 text-xs font-semibold text-base-content/60">Talep tarafınızca iptal edildi</p>
+                    ) : (
+                      <p className="mt-1 text-xs font-semibold text-primary">
+                        {driver
+                          ? `Sürücü: ${driver}${req.status === RequestStatus.COMPLETED ? ' · Tamamlandı' : ''}`
+                          : 'Sürücü ataması bekleniyor'}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2 sm:justify-end">
+                    <StatusBadge status={req.status} />
+                    {req.status === RequestStatus.PENDING && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(req)}
+                          className="inline-flex h-9 items-center rounded-lg border border-base-300 bg-base-100 px-3.5 text-[13px] font-semibold text-base-content transition-colors hover:bg-base-200"
+                        >
+                          Düzenle
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCancel(req._id)}
+                          className="inline-flex h-9 items-center rounded-lg bg-secondary px-3.5 text-[13px] font-semibold text-secondary-content transition-colors hover:bg-secondary/90"
+                        >
+                          İptal
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
 
       {/* Düzenleme Modalı */}
       {editingRequest && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="bg-base-100 rounded-xl shadow-xl w-full max-w-md overflow-hidden">
-            <div className="flex justify-between items-center p-4 border-b border-base-200 bg-base-200/50">
-              <h3 className="font-semibold text-base-content text-lg">Talebi Düzenle</h3>
-              <button onClick={closeEditModal} className="text-base-content/50 hover:text-base-content transition-colors">
-                <XMarkIcon className="h-6 w-6" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="edit-title">
+          <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-base-300 bg-base-100 shadow-xl">
+            <div className="flex items-center justify-between border-b border-base-300 px-5 py-4">
+              <h3 id="edit-title" className="text-[16px] font-bold text-base-content">Talebi Düzenle</h3>
+              <button type="button" onClick={closeEditModal} aria-label="Kapat" className="rounded-lg p-1 text-base-content/50 transition-colors hover:bg-base-200 hover:text-base-content">
+                <XMarkIcon className="size-5" />
               </button>
             </div>
 
-            <form onSubmit={handleEditSubmit} className="p-4 space-y-4 text-left">
+            <form onSubmit={handleEditSubmit} className="space-y-4 p-5 text-left">
               {editError && (
-                <div className="bg-error/10 border-l-4 border-error p-3 rounded-md mb-4">
-                  <p className="text-sm font-medium text-error">{editError}</p>
+                <div className="rounded-lg border border-status-danger-border bg-status-danger-bg px-3.5 py-2.5" role="alert">
+                  <p className="text-[13px] font-medium text-status-danger-fg">{editError}</p>
                 </div>
               )}
-              <div>
-                <label className="block text-sm font-medium text-base-content/80 mb-1">Kullanım Amacı</label>
+              <Field label="Kullanım Amacı" htmlFor="edit-purpose" required>
                 <input
+                  id="edit-purpose"
                   type="text"
                   required
                   value={editFormData.purpose}
                   onChange={e => setEditFormData({ ...editFormData, purpose: e.target.value })}
-                  className="w-full border border-base-300 rounded-md p-2 text-sm focus:ring-primary focus:border-primary bg-base-100 text-base-content"
+                  className={inputClass}
                 />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-base-content/80 mb-1">Nereden</label>
-                  <select
-                    name="fromLocation"
-                    required
-                    value={editFormData.fromLocation}
-                    onChange={handleInputChange}
-                    className="w-full border border-base-300 rounded-md p-2 text-sm focus:ring-primary focus:border-primary bg-base-100 text-base-content"
-                  >
+              </Field>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Gidiş Lokasyonu" htmlFor="edit-from" required>
+                  <select id="edit-from" name="fromLocation" required value={editFormData.fromLocation} onChange={handleInputChange} className={selectClass}>
                     <option value="">{locationsLoading ? 'Yükleniyor...' : 'Seçiniz'}</option>
                     {locations.map((loc, idx) => <option key={idx} value={loc}>{loc}</option>)}
-                    <option value="other" className="font-bold text-primary">+ DİĞER (Elle Gir)</option>
+                    <option value="other">+ DİĞER (Elle Gir)</option>
                   </select>
                   {editFormData.fromLocation === 'other' && (
-                    <input
-                      type="text"
-                      name="customFromLocation"
-                      required
-                      placeholder="Lütfen belirtin..."
-                      value={editFormData.customFromLocation}
-                      onChange={handleInputChange}
-                      className="mt-2 w-full border border-base-300 rounded-md p-2 text-sm focus:ring-primary focus:border-primary bg-base-100 text-base-content"
-                    />
+                    <input type="text" name="customFromLocation" aria-label="Gidiş lokasyonu" required placeholder="Lütfen belirtin..." value={editFormData.customFromLocation} onChange={handleInputChange} className={`${inputClass} mt-2`} />
                   )}
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-base-content/80 mb-1">Nereye</label>
-                  <select
-                    name="toLocation"
-                    required
-                    value={editFormData.toLocation}
-                    onChange={handleInputChange}
-                    className="w-full border border-base-300 rounded-md p-2 text-sm focus:ring-primary focus:border-primary bg-base-100 text-base-content"
-                  >
+                </Field>
+                <Field label="Varış Lokasyonu" htmlFor="edit-to" required>
+                  <select id="edit-to" name="toLocation" required value={editFormData.toLocation} onChange={handleInputChange} className={selectClass}>
                     <option value="">{locationsLoading ? 'Yükleniyor...' : 'Seçiniz'}</option>
                     {locations.map((loc, idx) => <option key={idx} value={loc}>{loc}</option>)}
-                    <option value="other" className="font-bold text-primary">+ DİĞER (Elle Gir)</option>
+                    <option value="other">+ DİĞER (Elle Gir)</option>
                   </select>
                   {editFormData.toLocation === 'other' && (
-                    <input
-                      type="text"
-                      name="customToLocation"
-                      required
-                      placeholder="Lütfen belirtin..."
-                      value={editFormData.customToLocation}
-                      onChange={handleInputChange}
-                      className="mt-2 w-full border border-base-300 rounded-md p-2 text-sm focus:ring-primary focus:border-primary bg-base-100 text-base-content"
-                    />
+                    <input type="text" name="customToLocation" aria-label="Varış lokasyonu" required placeholder="Lütfen belirtin..." value={editFormData.customToLocation} onChange={handleInputChange} className={`${inputClass} mt-2`} />
                   )}
-                </div>
+                </Field>
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-base-content/80 mb-1">Gidiş Tarihi</label>
-                  <input
-                    type="datetime-local"
-                    required
-                    value={editFormData.startTime}
-                    onChange={e => setEditFormData({ ...editFormData, startTime: e.target.value })}
-                    className="w-full border border-base-300 rounded-md p-2 text-sm focus:ring-primary focus:border-primary bg-base-100 text-base-content"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-base-content/80 mb-1">Dönüş Tarihi</label>
-                  <input
-                    type="datetime-local"
-                    required
-                    value={editFormData.endTime}
-                    onChange={e => setEditFormData({ ...editFormData, endTime: e.target.value })}
-                    className="w-full border border-base-300 rounded-md p-2 text-sm focus:ring-primary focus:border-primary bg-base-100 text-base-content"
-                  />
-                </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Gidiş Tarih & Saati" htmlFor="edit-start" required>
+                  <input id="edit-start" type="datetime-local" required value={editFormData.startTime} onChange={e => setEditFormData({ ...editFormData, startTime: e.target.value })} className={inputClass} />
+                </Field>
+                <Field label="Dönüş Tarih & Saati" htmlFor="edit-end" required>
+                  <input id="edit-end" type="datetime-local" required value={editFormData.endTime} onChange={e => setEditFormData({ ...editFormData, endTime: e.target.value })} className={inputClass} />
+                </Field>
               </div>
-              <div className="flex items-center mt-2">
+              <label htmlFor="willCarryItems" className="flex w-fit cursor-pointer items-center gap-2.5 text-[13px] font-medium text-base-content">
                 <input
                   type="checkbox"
                   id="willCarryItems"
                   checked={editFormData.willCarryItems}
                   onChange={e => setEditFormData({ ...editFormData, willCarryItems: e.target.checked })}
-                  className="h-4 w-4 text-primary focus:ring-primary border-base-300 rounded"
+                  className="checkbox checkbox-primary checkbox-sm rounded-[5px]"
                 />
-                <label htmlFor="willCarryItems" className="ml-2 block text-sm text-base-content/80">
-                  Eşya Taşıncak
-                </label>
-              </div>
+                Eşya Taşınacak
+              </label>
 
-              <div className="pt-4 flex justify-end gap-3 border-t border-base-200">
+              <div className="flex justify-end gap-2.5 border-t border-base-300 pt-4">
                 <button
                   type="button"
                   onClick={closeEditModal}
-                  className="px-4 py-2 text-sm font-medium text-base-content/80 bg-base-100 border border-base-300 rounded-md hover:bg-base-200"
                   disabled={isSubmitting}
+                  className="inline-flex h-10 items-center rounded-lg border border-base-300 bg-base-100 px-4 text-[13px] font-semibold text-base-content transition-colors hover:bg-base-200"
                 >
-                  İptal
+                  Vazgeç
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-4 py-2 text-sm font-medium text-primary-content bg-primary border border-transparent rounded-md shadow-sm hover:bg-primary/80 disabled:bg-base-300"
+                  className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-5 text-[13px] font-semibold text-primary-content shadow-sm transition-colors hover:bg-primary/90 disabled:opacity-60"
                 >
+                  {isSubmitting && <span className="loading loading-spinner loading-xs" aria-hidden />}
                   {isSubmitting ? 'Kaydediliyor...' : 'Kaydet'}
                 </button>
               </div>
