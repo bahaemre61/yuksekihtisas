@@ -18,6 +18,7 @@ import {
   XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { StatusBadge, type StatusKey } from '@/src/components/ui';
+import { printElement } from '@/src/lib/printElement';
 import type { IUser } from './MalzemeTalepForm';
 import type { IMaterialRequestData, IBatchGroup } from './MalzemeTalepPool';
 
@@ -188,7 +189,7 @@ function BatchPrintDialog({ batch, onClose }: { batch: IBatchGroup; onClose: () 
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={() => printElement(document.querySelector<HTMLElement>('.printable-document'), 'Malzeme Talep Formu')}
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-sm font-semibold text-primary-content hover:bg-primary/90"
               >
                 <PrinterIcon className="size-4" aria-hidden /> Yazdır / PDF Olarak Kaydet

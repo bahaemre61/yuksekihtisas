@@ -21,6 +21,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { IUser } from './MalzemeTalepForm';
 import Alert from '@/src/components/ui/Alert';
+import { printElement } from '@/src/lib/printElement';
 import { StatusBadge as UiStatusBadge, type StatusKey } from '@/src/components/ui';
 import { inputClass } from './FormUI';
 
@@ -1677,7 +1678,7 @@ export default function MalzemeTalepPool({
                       CSV / Excel İndir
                     </button>
                     <button
-                      onClick={() => window.print()}
+                      onClick={() => printElement(document.querySelector<HTMLElement>('.printable-document'), 'Malzeme Talep Formu')}
                       className="btn btn-primary btn-sm gap-1.5 rounded-xl font-bold text-white"
                     >
                       <PrinterIcon className="h-4 w-4" />
