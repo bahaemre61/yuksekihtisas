@@ -206,12 +206,13 @@ export default function TalepOlusturPage() {
       ) : (
         <>
           {activeTab === 'selection' && <SelectionScreen />}
-          {activeTab === 'vehicle' && <AracTalepForm />}
-          {activeTab === 'technical' && <TeknikTalepForm />}
+          {activeTab === 'vehicle' && <AracTalepForm onCancel={() => setActiveTab('selection')} />}
+          {activeTab === 'technical' && <TeknikTalepForm onCancel={() => setActiveTab('selection')} />}
           {activeTab === 'material' && canCreateMaterial && (
-            <div className="max-w-4xl">
+            <div>
               <MalzemeTalepForm
                 isModal={false}
+                onCancel={() => setActiveTab('selection')}
                 currentUser={currentUser}
                 onSuccess={() => {
                   router.push('/dashboard/malzemetalepleri');

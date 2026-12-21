@@ -3,7 +3,8 @@
 import React, { useState, useEffect, Fragment } from 'react';
 import axios from 'axios';
 import { Dialog, Transition } from '@headlessui/react';
-import { CloudArrowUpIcon, CheckCircleIcon } from '@heroicons/react/24/outline';
+import { CloudArrowUpIcon, CheckCircleIcon, InformationCircleIcon } from '@heroicons/react/24/outline';
+import { FormActions, inputClass, textareaClass } from './FormUI';
 import Alert from '@/src/components/ui/Alert';
 import { MATERIAL_TYPES, MATERIAL_UNITS } from '@/src/lib/materialOptions';
 
@@ -40,12 +41,14 @@ export default function MalzemeTalepForm({
   onClose,
   currentUser,
   onSuccess,
+  onCancel,
   isModal = true
 }: {
   isOpen?: boolean;
   onClose?: () => void;
   currentUser?: IUser | null;
   onSuccess?: () => void;
+  onCancel?: () => void;
   isModal?: boolean;
 }) {
   const createEmptyItem = (): IMaterialItemInput => ({
@@ -270,19 +273,20 @@ export default function MalzemeTalepForm({
     }
   };
 
-  const inputCls =
-    'w-full h-11 rounded-lg border border-base-300 bg-base-100 px-3 text-sm font-medium text-base-content placeholder:font-normal placeholder:text-base-content/40 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10';
-  const labelCls = 'mb-1.5 block text-sm font-semibold text-base-content/80';
+  const inputCls = inputClass;
+  const labelCls = 'mb-1.5 block text-[13px] font-semibold text-base-content';
+  const req = <span className="ml-0.5 text-secondary" aria-hidden>*</span>;
 
   const formBody = (
-    <div className="space-y-6">
-      <div className="flex items-start justify-between border-b border-base-200 pb-4">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-base-content">Malzeme Talep Formu</h2>
-          <p className="mt-1 text-sm text-base-content/60">
+          <h2 className="text-[17px] font-bold text-base-content">Malzeme Talep Formu</h2>
+          <p className="mt-0.5 text-[13px] text-base-content/60">
             Yerleşke seçerek malzeme kalemlerini girebilir ve şartname belgesi yükleyebilirsiniz.
           </p>
         </div>
+        <p className="ml-auto pt-1 text-[11.5px] font-semibold text-primary">* Zorunlu alanlar açıkça işaretlenmiştir</p>
         {isModal && onClose && (
           <button
             type="button"
@@ -301,14 +305,14 @@ export default function MalzemeTalepForm({
         </Alert>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form onSubmit={handleSubmit} className="space-y-5">
         {/* Yerleşke Seçimi (İş Kodu için Zorunlu) */}
-        <div className="rounded-xl border border-base-200 bg-base-200/40 p-5">
-          <label className={labelCls}>
-            Yerleşke <span className="text-error">*</span>
-            <span className="ml-1 font-normal text-base-content/50">(İş koduna otomatik işlenir)</span>
+        <div>
+          <label htmlFor="materialLocation" className={labelCls}>
+            Yerleşke{req}
           </label>
           <select
+            id="materialLocation"
             value={location}
             onChange={(e) => setLocation(e.target.value)}
             className={inputCls}
@@ -320,21 +324,22 @@ export default function MalzemeTalepForm({
               </option>
             ))}
           </select>
+          <p className="mt-1.5 text-[11.5px] text-base-content/60">İş koduna otomatik işlenir.</p>
         </div>
 
         {/* Malzeme Kalemleri: tablo benzeri, tek satırlık giriş */}
-        <div className="overflow-hidden rounded-xl border border-base-200">
-          <div className="flex items-center justify-between border-b border-base-200 bg-base-200/50 px-5 py-3">
-            <h3 className="text-sm font-semibold text-base-content">Malzeme Kalemleri</h3>
+        <div className="overflow-hidden rounded-xl border border-base-300">
+          <div className="flex items-center justify-between border-b border-base-300 bg-base-200/60 px-5 py-3">
+            <h3 className="text-[13.5px] font-bold text-base-content">Malzeme Kalemleri</h3>
             <span className="text-xs font-medium text-base-content/60">{items.length} kalem</span>
           </div>
 
-          <div className="divide-y divide-base-200">
+          <div className="divide-y divide-base-300">
             {items.map((item, index) => (
               <div key={item.id} className="px-5 py-4">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-12 lg:items-start">
                   <div className="flex items-center gap-3 sm:col-span-2 lg:col-span-12">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-md bg-base-200 text-xs font-semibold text-base-content/70">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-md bg-primary/10 text-xs font-bold text-primary">
                       {index + 1}
                     </span>
                     <span className="text-sm font-semibold text-base-content">Kalem {index + 1}</span>
@@ -352,7 +357,7 @@ export default function MalzemeTalepForm({
 
                   {/* Malzemenin Cinsi */}
                   <div className="lg:col-span-3">
-                    <label className={labelCls}>Cinsi <span className="text-error">*</span></label>
+                    <label className={labelCls}>Cinsi{req}</label>
                     <select
                       value={item.materialType}
                       onChange={(e) => handleItemChange(index, 'materialType', e.target.value)}
@@ -377,7 +382,7 @@ export default function MalzemeTalepForm({
 
                   {/* Malzeme Adı / Tanımı */}
                   <div className="sm:col-span-2 lg:col-span-5">
-                    <label className={labelCls}>Malzeme Adı / Tanımı <span className="text-error">*</span></label>
+                    <label className={labelCls}>Malzeme Adı / Tanımı{req}</label>
                     <input
                       type="text"
                       required
@@ -390,7 +395,7 @@ export default function MalzemeTalepForm({
 
                   {/* Miktar */}
                   <div className="lg:col-span-2">
-                    <label className={labelCls}>Miktar <span className="text-error">*</span></label>
+                    <label className={labelCls}>Miktar{req}</label>
                     <input
                       type="number"
                       min={1}
@@ -403,7 +408,7 @@ export default function MalzemeTalepForm({
 
                   {/* Birim */}
                   <div className="lg:col-span-2">
-                    <label className={labelCls}>Birim <span className="text-error">*</span></label>
+                    <label className={labelCls}>Birim{req}</label>
                     <select
                       value={item.unit}
                       onChange={(e) => handleItemChange(index, 'unit', e.target.value)}
@@ -430,11 +435,11 @@ export default function MalzemeTalepForm({
             ))}
           </div>
 
-          <div className="border-t border-base-200 bg-base-200/30 px-5 py-3">
+          <div className="border-t border-base-300 bg-base-200/40 px-5 py-3">
             <button
               type="button"
               onClick={handleAddItem}
-              className="inline-flex h-10 items-center rounded-lg border border-base-300 bg-base-100 px-4 text-sm font-semibold text-base-content/80 transition-colors hover:bg-base-200"
+              className="inline-flex h-9 items-center rounded-lg bg-primary/10 px-3.5 text-[13px] font-semibold text-primary transition-colors hover:bg-primary/15"
             >
               + Başka Malzeme Ekle
             </button>
@@ -442,8 +447,8 @@ export default function MalzemeTalepForm({
         </div>
 
         {/* SHARED SECTION: GEREKÇE & ŞARTNAME DOSYA YÜKLEME */}
-        <div className="rounded-xl border border-base-200 bg-base-200/40 p-5 space-y-5">
-          <div className="border-b border-base-200 pb-3 text-sm font-semibold text-base-content">
+        <div className="space-y-5 rounded-xl border border-base-300 p-5">
+          <div className="border-b border-base-300 pb-3 text-[13.5px] font-bold text-base-content">
             Genel Bilgiler & Şartname <span className="font-normal text-base-content/50">(Opsiyonel)</span>
           </div>
 
@@ -457,7 +462,7 @@ export default function MalzemeTalepForm({
               value={batchDescription}
               onChange={(e) => setBatchDescription(e.target.value)}
               placeholder="Tüm malzeme talebinizin ortak gerekçesini veya amacını buraya yazabilirsiniz..."
-              className="w-full rounded-lg border border-base-300 bg-base-100 px-3 py-2.5 text-sm font-medium text-base-content placeholder:font-normal placeholder:text-base-content/40 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10"
+              className={textareaClass}
             ></textarea>
           </div>
 
@@ -471,7 +476,7 @@ export default function MalzemeTalepForm({
               value={specification}
               onChange={(e) => setSpecification(e.target.value)}
               placeholder="Talep edilen ürünlerin teknik özellikleri veya şartname detaylarını metin olarak buraya yazabilirsiniz..."
-              className="w-full rounded-lg border border-base-300 bg-base-100 px-3 py-2.5 text-sm font-medium text-base-content placeholder:font-normal placeholder:text-base-content/40 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10"
+              className={textareaClass}
             ></textarea>
           </div>
 
@@ -490,7 +495,7 @@ export default function MalzemeTalepForm({
             )}
 
             {specFileUrl ? (
-              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-base-100 border border-success/40">
+              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-status-success-bg border border-status-success-border">
                 <div className="flex items-center gap-3 min-w-0">
                   <CheckCircleIcon className="h-6 w-6 text-success shrink-0" />
                   <div className="min-w-0">
@@ -558,30 +563,25 @@ export default function MalzemeTalepForm({
         </div>
 
         {/* 2 Aşamalı Onay Bilgilendirme Notu */}
-        <div className="rounded-xl border border-base-200 bg-base-200/40 px-4 py-3 text-sm text-base-content/70">
-          Oluşturduğunuz {items.length} malzeme talebi <strong className="font-semibold text-base-content">Genel Sekreterlik</strong> onayından geçip <strong className="font-semibold text-base-content">Satın Alma</strong> tarafından işleme alınacaktır.
+        <div className="flex items-start gap-2 rounded-xl border border-status-info-border bg-status-info-bg px-4 py-3 text-[13px] text-status-info-fg">
+          <InformationCircleIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span>
+          Oluşturduğunuz {items.length} malzeme talebi <strong className="font-semibold">Genel Sekreterlik</strong> onayından geçip <strong className="font-semibold">Satın Alma</strong> tarafından işleme alınacaktır.</span>
         </div>
 
-        {/* Submit Button */}
-        <button
-          type="submit"
-          disabled={loading || uploadingSpec}
-          className={`w-full text-primary-content font-semibold py-3 px-4 text-sm rounded-lg transition-colors ${loading || uploadingSpec ? 'bg-base-300 text-base-content/50 cursor-not-allowed' : 'bg-primary hover:brightness-95'
-            }`}
-        >
-          {loading ? (
-            <span className="loading loading-spinner loading-xs"></span>
-          ) : (
-            `Toplu Malzeme Talebi Oluştur (${items.length} Malzeme Kalemi)`
-          )}
-        </button>
+        <FormActions
+          onCancel={onCancel ?? onClose}
+          submitLabel={`Malzeme Talebi Gönder (${items.length} kalem)`}
+          loading={loading}
+          disabled={uploadingSpec}
+        />
       </form>
     </div>
   );
 
   if (!isModal) {
     return (
-      <div className="bg-base-100 rounded-2xl p-6 md:p-10 space-y-6 max-w-5xl mx-auto border border-base-200">
+      <div className="rounded-2xl border border-base-300 bg-base-100 p-5 shadow-sm sm:p-6">
         {formBody}
       </div>
     );
