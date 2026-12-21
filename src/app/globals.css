@@ -222,3 +222,25 @@
 @media (prefers-reduced-motion: reduce) {
   .yiu-float, .yiu-sway, .yiu-bob, .yiu-steam, .yiu-confetti, .yiu-wave-hand, .yiu-expand, .yiu-fade-up { animation: none; }
 }
+
+/*
+ * Malzeme talebi çıktısı: yazdırırken yalnızca açık belge penceresi (.printable-document) basılır;
+ * sayfa iskeleti (menü, üst çubuk, liste) gizlenir.
+ */
+@media print {
+  body > *:not(#headlessui-portal-root) {
+    display: none !important;
+  }
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+  .printable-document {
+    color: #000;
+  }
+  .printable-document tr {
+    break-inside: avoid;
+  }
+}

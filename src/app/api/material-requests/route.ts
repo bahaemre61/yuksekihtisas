@@ -5,6 +5,7 @@ import { getAuthenticatedUser } from '@/src/lib/auth';
 import MaterialRequest from '@/src/lib/models/MaterialRequest';
 import User, { UserRole } from '@/src/lib/models/User';
 import { canUserCreateMaterialRequest } from '@/src/lib/materialAccess';
+import { getDownlineIds } from '@/src/lib/hierarchy';
 import { notifyRolesMobile, APPROVER_ROLES_STAGE1 } from '@/src/lib/expoPush';
 
 export async function GET(req: NextRequest) {
@@ -20,12 +21,14 @@ export async function GET(req: NextRequest) {
     const role = dbUser?.role || user.role;
 
     const isAdmin = role === UserRole.ADMIN;
-    const isSupervisor = role === UserRole.SUPERVISOR || role === UserRole.AMIR || role === UserRole.KANIT_SORUMLU;
+    const isSupervisor = role === UserRole.SUPERVISOR || role === UserRole.AMIR || role === UserRole.KANIT_SORUMLU || role === UserRole.RAPORTOR;
     const isMaliIsler = role === UserRole.MALI_ISLER;
 
     const query: any = {};
     if (!isAdmin && !isSupervisor && !isMaliIsler) {
-      query.requester = user.id;
+      // Diğer personel: kendi talepleri + hiyerarşide kendisine bağlı personelin talepleri
+      const downline = await getDownlineIds(user.id);
+      query.requester = downline.length > 0 ? { $in: [user.id, ...downline] } : user.id;
     }
 
     // Geçmişte kalanı 0 olmadan approved yapılmış kayıtları kısmi teslimata geçir

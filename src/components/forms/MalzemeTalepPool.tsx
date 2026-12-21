@@ -21,7 +21,8 @@ import {
   DocumentTextIcon,
   ClipboardDocumentListIcon,
   PaperClipIcon,
-  ArrowUturnLeftIcon
+  ArrowUturnLeftIcon,
+  CheckIcon
 } from '@heroicons/react/24/outline';
 import { IUser } from './MalzemeTalepForm';
 import Alert from '@/src/components/ui/Alert';
@@ -72,6 +73,74 @@ export interface IActionLog {
   createdAt: string;
 }
 
+type RequestStatus = IMaterialRequestData['status'];
+
+function RequestStatusBadge({ status, remaining }: { status: RequestStatus; remaining?: number }) {
+  switch (status) {
+    case 'pending_supervisor':
+      return <UiStatusBadge tone="warning" icon={null}>1. Aşama Bekliyor</UiStatusBadge>;
+    case 'pending_mali_isler':
+      return <UiStatusBadge tone="info" icon={null}>Satın Alma Bekliyor</UiStatusBadge>;
+    case 'partially_delivered':
+      return (
+        <UiStatusBadge tone="neutral" icon={null}>
+          Kısmi Verildi{remaining !== undefined ? ` (${remaining} Satın Alınacak)` : ''}
+        </UiStatusBadge>
+      );
+    case 'approved':
+      return <UiStatusBadge tone="success" icon={null}>Tamamlandı</UiStatusBadge>;
+    case 'rejected':
+      return <UiStatusBadge tone="danger" icon={null}>Reddedildi</UiStatusBadge>;
+    default:
+      return null;
+  }
+}
+
+const REQUEST_STEPS = ['Talep Oluşturuldu', '1. Aşama Onayı', 'Satın Alma / Mali İşler', 'Teslim'];
+
+// Talebin hangi aşamada olduğunu gösteren adım çubuğu
+function RequestStepper({ status, rejectedAtStage }: { status: RequestStatus; rejectedAtStage: number }) {
+  let current = 0;
+  if (status === 'pending_supervisor') current = 1;
+  else if (status === 'pending_mali_isler' || status === 'partially_delivered') current = 2;
+  else if (status === 'approved') current = REQUEST_STEPS.length;
+  const rejected = status === 'rejected';
+
+  return (
+    <ol className="flex items-start w-full" aria-label="Talep aşamaları">
+      {REQUEST_STEPS.map((label, i) => {
+        const failed = rejected && i === rejectedAtStage;
+        const done = rejected ? i < rejectedAtStage : i < current;
+        const active = !rejected && i === current;
+        const circle = failed
+          ? 'bg-error text-error-content'
+          : done
+            ? 'bg-success text-success-content'
+            : active
+              ? 'bg-primary text-primary-content ring-4 ring-primary/20'
+              : 'bg-base-200 text-base-content/40';
+        const prevDone = rejected ? i - 1 < rejectedAtStage : i - 1 < current;
+        return (
+          <li key={label} className="relative flex flex-1 flex-col items-center text-center" aria-current={active ? 'step' : undefined}>
+            {i > 0 && (
+              <span
+                aria-hidden="true"
+                className={`absolute top-3.5 -left-1/2 h-0.5 w-full ${prevDone && (done || active || failed) ? 'bg-success' : 'bg-base-300'}`}
+              />
+            )}
+            <span className={`relative z-10 flex h-7 w-7 items-center justify-center rounded-full text-xs font-black ${circle}`}>
+              {failed ? <XMarkIcon className="h-4 w-4" /> : done ? <CheckIcon className="h-4 w-4" /> : i + 1}
+            </span>
+            <span className={`mt-1.5 px-1 text-[11px] font-semibold leading-tight ${failed ? 'text-error' : done || active ? 'text-base-content' : 'text-base-content/40'}`}>
+              {label}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 export default function MalzemeTalepPool({
   currentUser,
   onOpenNewFormModal
@@ -79,6 +148,13 @@ export default function MalzemeTalepPool({
   currentUser: IUser | null;
   onOpenNewFormModal?: () => void;
 }) {
+  const role = currentUser?.role;
+  const isAdmin = role === 'admin';
+  const isSupervisor = role === 'supervisor' || role === 'amir' || role === 'kanit_sorumlu' || role === 'raportor';
+  const isMaliIsler = role === 'mali_isler';
+  // Onay/inceleme yetkisi olanlar; diğer personel yalnızca kendi (ve bağlı personelinin) taleplerini görüntüler
+  const isReviewer = isAdmin || isSupervisor || isMaliIsler;
+
   const [requests, setRequests] = useState<IMaterialRequestData[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -189,7 +265,8 @@ export default function MalzemeTalepPool({
     try {
       const res = await axios.get('/api/material-requests');
       setRequests(res.data);
-      fetchAllLogs();
+      // Loglar yalnızca inceleyen rollere açıktır (kişisel veri içerir)
+      if (isReviewer) fetchAllLogs();
     } catch (err) {
       console.error('Fetch material requests error:', err);
     } finally {
@@ -233,6 +310,8 @@ export default function MalzemeTalepPool({
     action: 'INSPECT' | 'DOWNLOAD' | 'RELEASE_INSPECT',
     actionDetails?: string
   ) => {
+    // Normal personelin kendi talebine bakması "inceleme" sayılmaz (inceleyen göstergesini bozmasın)
+    if (!isReviewer && action !== 'DOWNLOAD') return;
     try {
       let defaultMsg = 'Talep detayları incelendi';
       if (action === 'DOWNLOAD') defaultMsg = 'Talep belgesi indirildi/yazdırıldı';
@@ -243,7 +322,7 @@ export default function MalzemeTalepPool({
         action,
         actionDetails: actionDetails || defaultMsg
       });
-      await fetchAllLogs();
+      if (isReviewer) await fetchAllLogs();
     } catch (err) {
       console.error('Record log error:', err);
     }
@@ -613,11 +692,6 @@ export default function MalzemeTalepPool({
     (p) => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1
   );
 
-  const role = currentUser?.role;
-  const isAdmin = role === 'admin';
-  const isSupervisor = role === 'supervisor' || role === 'amir' || role === 'kanit_sorumlu';
-  const isMaliIsler = role === 'mali_isler';
-
   return (
     <div className="w-full space-y-6">
       {/* Header Banner & Controls */}
@@ -873,7 +947,7 @@ export default function MalzemeTalepPool({
                           { key: null, label: 'Talep Edilen Malzemeler' },
                           { key: 'createdAt', label: 'Tarih' },
                           { key: 'status', label: 'Durum' },
-                          { key: null, label: 'İnceleme' },
+                          ...(isReviewer ? [{ key: null, label: 'İnceleme' }] : []),
                           { key: null, label: 'İşlem' }
                         ] as { key: SortKey | null; label: string }[]).map((col) => (
                           <th key={col.label} className="border border-base-200 px-4 py-3 text-start">
@@ -1027,7 +1101,8 @@ export default function MalzemeTalepPool({
                               )}
                             </td>
 
-                            {/* İnceleme durumu ve log sayaçları */}
+                            {/* İnceleme durumu ve log sayaçları (yalnızca inceleyen roller) */}
+                            {isReviewer && (
                             <td className={`${cell} whitespace-nowrap`}>
                               <div className="space-y-1 text-xs">
                                 {isCurrentlyInspected ? (
@@ -1050,6 +1125,7 @@ export default function MalzemeTalepPool({
                                 </p>
                               </div>
                             </td>
+                            )}
 
                             {/* İşlem (ikon butonları) */}
                             <td className={`${cell} whitespace-nowrap`}>
@@ -1058,20 +1134,44 @@ export default function MalzemeTalepPool({
                                   type="button"
                                   onClick={() => handleOpenInspectModal(batch)}
                                   className="text-base-content/50 transition hover:text-primary"
-                                  title="Talebi ve Malzemeleri İncele / İşlem Yap"
-                                  aria-label="İncele / İşlem Yap"
+                                  title={isReviewer ? 'Talebi ve Malzemeleri İncele / İşlem Yap' : 'Talebi Görüntüle'}
+                                  aria-label={isReviewer ? 'İncele / İşlem Yap' : 'Talebi Görüntüle'}
                                 >
                                   <EyeIcon className="h-5 w-5" />
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => handleOpenLogModal(batch)}
-                                  className="text-base-content/50 transition hover:text-base-content"
-                                  title="Log Detaylarını Gör"
-                                  aria-label="Log Detaylarını Gör"
+                                  onClick={() => handleOpenPrintModal(batch)}
+                                  className="text-base-content/50 transition hover:text-primary"
+                                  title="Bu Talebin Çıktısını Al / İndir"
+                                  aria-label="Çıktı Al / İndir"
                                 >
-                                  <ClipboardDocumentCheckIcon className="h-5 w-5" />
+                                  <PrinterIcon className="h-5 w-5" />
                                 </button>
+                                {hasSpecFile && specFileUrl && (
+                                  <a
+                                    href={specFileUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={() => recordActionLog(batch.batchId, 'DOWNLOAD', 'Şartname dosyası indirildi')}
+                                    className="text-base-content/50 transition hover:text-primary"
+                                    title={`Şartname Dosyasını İndir${specFileName ? `: ${specFileName}` : ''}`}
+                                    aria-label="Şartname Dosyasını İndir"
+                                  >
+                                    <PaperClipIcon className="h-5 w-5" />
+                                  </a>
+                                )}
+                                {isReviewer && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenLogModal(batch)}
+                                    className="text-base-content/50 transition hover:text-base-content"
+                                    title="Log Detaylarını Gör"
+                                    aria-label="Log Detaylarını Gör"
+                                  >
+                                    <ClipboardDocumentCheckIcon className="h-5 w-5" />
+                                  </button>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -1156,97 +1256,54 @@ export default function MalzemeTalepPool({
               leaveFrom="opacity-100 scale-100"
               leaveTo="opacity-0 scale-95"
             >
-              <Dialog.Panel className="w-full max-w-[96vw] max-h-[97vh] bg-base-100 rounded-3xl shadow-2xl border border-base-200 flex flex-col overflow-hidden">
+              <Dialog.Panel className="w-full max-w-5xl max-h-[94vh] bg-base-100 rounded-3xl shadow-2xl border border-base-200 flex flex-col overflow-hidden">
                 {selectedBatch && (() => {
-                  const modalSpecItem = selectedBatch.items.find(i => Boolean(i.specificationFileUrl && i.specificationFileUrl.trim()));
-                  const modalSpecUrl = modalSpecItem?.specificationFileUrl?.trim();
+                  const b = selectedBatch;
+                  const specItem = b.items.find((i) => Boolean(i.specificationFileUrl && i.specificationFileUrl.trim()));
+                  const modalSpecUrl = specItem?.specificationFileUrl?.trim();
+                  const modalSpecName = b.items.find((i) => i.specificationFileName)?.specificationFileName || 'Ekli Şartname Belgesi';
+                  const sharedDesc = b.items.find((i) => i.description)?.description;
+                  const sharedSpec = b.items.find((i) => i.specification)?.specification;
+
+                  const doneCount = b.items.filter((i) => i.status === 'approved').length;
+                  const rejectedCount = b.items.filter((i) => i.status === 'rejected').length;
+                  const waitingCount = b.items.length - doneCount - rejectedCount;
+                  const rejectedAtStage = b.items.some((i) => i.maliIslerReviewedAt) ? 2 : 1;
+                  const notedItems = b.items.filter((i) => i.supervisorNote || i.maliIslerNote);
 
                   return (
                     <div className="flex flex-col h-full overflow-hidden">
-                      {/* Fixed Top Header */}
-                      <div className="p-6 pb-4 border-b border-base-200 shrink-0 space-y-4 bg-base-100 z-10">
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <div className="flex items-center gap-2">
+                      {/* Üst başlık: kod, durum, adım göstergesi */}
+                      <div className="px-6 pt-5 pb-5 border-b border-base-200 shrink-0 space-y-5">
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="space-y-1.5 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
                               <span className="badge badge-primary font-black text-xs">
-                                {selectedBatch.batchId}
+                                {b.batchId.startsWith('SINGLE-') ? 'TEKLİ TALEP' : b.batchId}
                               </span>
-                              <span className="text-xs text-base-content/50 font-bold">
-                                {new Date(selectedBatch.createdAt).toLocaleDateString('tr-TR')}
+                              <RequestStatusBadge status={b.status} />
+                              <span className="text-xs text-base-content/50 font-semibold">
+                                {new Date(b.createdAt).toLocaleDateString('tr-TR', { day: '2-digit', month: 'long', year: 'numeric' })}
                               </span>
                             </div>
-                            <h3 className="text-xl font-black text-base-content mt-1 flex items-center gap-2">
-                              <ShoppingBagIcon className="h-6 w-6 text-primary" />
-                              Talep Detayları & Satın Alma İnceleme Ekranı
+                            <h3 className="text-xl font-black text-base-content flex items-center gap-2">
+                              <ShoppingBagIcon className="h-6 w-6 text-primary shrink-0" />
+                              {isReviewer ? 'Talep İnceleme' : 'Talep Detayı'}
                             </h3>
                           </div>
                           <button
                             onClick={() => setIsBatchDetailModalOpen(false)}
-                            className="btn btn-ghost btn-xs btn-square rounded-xl"
+                            className="btn btn-ghost btn-sm btn-square rounded-xl"
                             aria-label="Kapat"
                           >
                             <XMarkIcon className="h-5 w-5" />
                           </button>
                         </div>
 
-                        {/* Requester Summary & Quick Controls Toolbar */}
-                        <div className="p-3.5 bg-base-200/60 rounded-2xl border border-base-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
-                          <div className="space-y-0.5">
-                            <div className="text-[11px] font-bold text-base-content/60">Talep Eden Personel</div>
-                            <div className="font-extrabold text-xs md:text-sm text-base-content flex items-center gap-1.5">
-                              <UserCircleIcon className="h-4 w-4 text-primary shrink-0" />
-                              <span>{selectedBatch.requester?.name || 'Kullanıcı'} ({selectedBatch.requester?.email})</span>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2 flex-wrap shrink-0">
-                            {modalSpecUrl && (
-                              <a
-                                href={modalSpecUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="btn btn-accent btn-xs gap-1.5 rounded-xl font-bold text-white shadow-xs"
-                                title="Yüklenen Teknik Şartname Belgesini İndir / Aç (PDF/Word)"
-                              >
-                                <PaperClipIcon className="h-3.5 w-3.5" />
-                                <span>Şartname Dosyası (PDF/Word/RAR)</span>
-                              </a>
-                            )}
-
-                            <button
-                              onClick={() => {
-                                handleReleaseInspect(selectedBatch);
-                                setIsBatchDetailModalOpen(false);
-                              }}
-                              className="btn btn-outline btn-warning btn-xs gap-1.5 rounded-xl font-bold"
-                              title="İncelemeyi Bırak"
-                            >
-                              <ArrowUturnLeftIcon className="h-3.5 w-3.5" />
-                              İncelemeyi Bırak
-                            </button>
-
-                            <button
-                              onClick={() => {
-                                setIsBatchDetailModalOpen(false);
-                                handleOpenPrintModal(selectedBatch);
-                              }}
-                              className="btn btn-primary btn-xs gap-1.5 rounded-xl font-bold text-white shadow-xs"
-                            >
-                              <PrinterIcon className="h-3.5 w-3.5" />
-                              İndir / Çıktı Al
-                            </button>
-                            <button
-                              onClick={() => handleOpenLogModal(selectedBatch)}
-                              className="btn btn-outline btn-secondary btn-xs gap-1.5 rounded-xl font-bold"
-                            >
-                              <ClipboardDocumentCheckIcon className="h-3.5 w-3.5" />
-                              Loglar
-                            </button>
-                          </div>
-                        </div>
+                        <RequestStepper status={b.status} rejectedAtStage={rejectedAtStage} />
                       </div>
 
-                      {/* Scrollable Modal Content Body */}
+                      {/* Kaydırılabilir gövde */}
                       <div className="p-6 overflow-y-auto flex-1 space-y-6">
                         {feedback && (
                           <Alert variant={feedback.type} onClose={() => setFeedback(null)}>
@@ -1254,314 +1311,335 @@ export default function MalzemeTalepPool({
                           </Alert>
                         )}
 
-                        {/* Depo & Satın Alma Dağıtım İcmal Kartı */}
-                        {/* {(() => {
-                          const totalRequested = selectedBatch.items.reduce((acc, i) => acc + i.quantity, 0);
-                          const totalGiven = selectedBatch.items.reduce((acc, i) => {
-                            const g = itemGivenQuantities[i._id] !== undefined ? itemGivenQuantities[i._id] : (i.givenQuantity || 0);
-                            return acc + g;
-                          }, 0);
-                          const totalRemaining = selectedBatch.items.reduce((acc, i) => {
-                            const g = itemGivenQuantities[i._id] !== undefined ? itemGivenQuantities[i._id] : (i.givenQuantity || 0);
-                            return acc + Math.max(0, i.quantity - g);
-                          }, 0);
-
-                          return (
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-base-200/50 rounded-2xl border border-base-200">
-                              <div className="flex items-center gap-3 px-3.5 py-2.5 bg-base-100 rounded-xl border border-base-200 shadow-2xs">
-                                <span className="text-xl">📋</span>
-                                <div>
-                                  <div className="text-[10px] font-bold text-base-content/50 uppercase tracking-wide">Toplam Talep Edilen</div>
-                                  <div className="text-sm font-black text-base-content">{totalRequested} Kalem/Birim</div>
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-3 px-3.5 py-2.5 bg-sky-500/10 rounded-xl border border-sky-500/20 shadow-2xs">
-                                <span className="text-xl">📦</span>
-                                <div>
-                                  <div className="text-[10px] font-bold text-sky-700 dark:text-sky-300 uppercase tracking-wide">Depodan Verilen / Karşılanan</div>
-                                  <div className="text-sm font-black text-sky-800 dark:text-sky-200">{totalGiven} Birim Verildi</div>
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-3 px-3.5 py-2.5 bg-amber-500/10 rounded-xl border border-amber-500/20 shadow-2xs">
-                                <span className="text-xl">🛒</span>
-                                <div>
-                                  <div className="text-[10px] font-bold text-amber-700 dark:text-amber-300 uppercase tracking-wide">Satın Alınacak Kalan</div>
-                                  <div className="text-sm font-black text-amber-800 dark:text-amber-200">{totalRemaining} Birim Temin Edilecek</div>
-                                </div>
+                        {/* Bilgi kartları */}
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                          <div className="p-4 rounded-2xl border border-base-200 bg-base-200/40 space-y-2">
+                            <div className="text-[11px] font-bold uppercase tracking-wide text-base-content/50">Talep Eden</div>
+                            <div className="flex items-center gap-2 min-w-0">
+                              <UserCircleIcon className="h-8 w-8 text-primary shrink-0" />
+                              <div className="min-w-0">
+                                <p className="text-sm font-bold text-base-content truncate">{b.requester?.name || 'Kullanıcı'}</p>
+                                <p className="text-xs text-base-content/60 truncate">{b.requester?.email}</p>
                               </div>
                             </div>
-                          );
-                        })()} */}
-
-                        {/* Toplu Onay / Reddet Banner */}
-                        <div className="flex flex-wrap items-center justify-between gap-3 bg-base-200/70 p-3.5 rounded-2xl border border-base-200 shadow-xs">
-                          <div className="text-xs font-black text-base-content flex items-center gap-2">
-                            <ShoppingBagIcon className="h-5 w-5 text-primary" />
-                            <span>Talep Edilen Malzemeler ({selectedBatch.items.length} Kalem Ürün)</span>
+                            {b.location && <p className="text-xs text-base-content/60">Teslim yeri: <span className="font-semibold text-base-content/80">{b.location}</span></p>}
                           </div>
 
-                          <div className="flex items-center gap-2 flex-wrap">
-                            {selectedBatch.items.some(i => (isAdmin || isSupervisor) && i.status === 'pending_supervisor') && (
-                              <button
-                                onClick={() => handleBulkApproveBatch(selectedBatch, 'approve')}
-                                className="btn btn-success btn-xs md:btn-sm gap-1.5 rounded-xl font-extrabold text-white"
-                                title="Bu işe ait TÜM malzemeleri 1. Aşamada tek tıkla toplu onaylar"
-                              >
-                                <CheckCircleIcon className="h-4 w-4" />
-                                <span>1. Aşama Tümünü Onayla ({selectedBatch.items.filter(i => i.status === 'pending_supervisor').length} Ürün)</span>
-                              </button>
-                            )}
+                          <div className="p-4 rounded-2xl border border-base-200 bg-base-200/40 space-y-2">
+                            <div className="text-[11px] font-bold uppercase tracking-wide text-base-content/50">Durum Özeti</div>
+                            <p className="text-sm font-bold text-base-content">{b.items.length} kalem malzeme</p>
+                            <div className="flex flex-wrap gap-1.5 text-xs font-semibold">
+                              <span className="px-2 py-0.5 rounded-full bg-status-success-bg text-status-success-fg">{doneCount} tamamlandı</span>
+                              <span className="px-2 py-0.5 rounded-full bg-status-warning-bg text-status-warning-fg">{waitingCount} bekliyor</span>
+                              {rejectedCount > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-status-danger-bg text-status-danger-fg">{rejectedCount} reddedildi</span>
+                              )}
+                            </div>
+                          </div>
 
-                            {selectedBatch.items.some(i => (isAdmin || isMaliIsler) && (i.status === 'pending_mali_isler' || i.status === 'partially_delivered')) && (
-                              <button
-                                onClick={() => handleBulkApproveBatch(selectedBatch, 'approve')}
-                                className="btn btn-success btn-xs md:btn-sm gap-1.5 rounded-xl font-extrabold text-white"
-                                title="Bu işe ait malzemeleri 2. Aşamada (Mali İşler/Satın Alma) girilen miktarlara göre toplu işleme alır"
+                          <div className="p-4 rounded-2xl border border-base-200 bg-base-200/40 space-y-2">
+                            <div className="text-[11px] font-bold uppercase tracking-wide text-base-content/50">Dosya ve Çıktı</div>
+                            {modalSpecUrl ? (
+                              <a
+                                href={modalSpecUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={() => recordActionLog(b.batchId, 'DOWNLOAD', 'Şartname dosyası indirildi')}
+                                className="flex items-center gap-2 text-sm font-semibold text-primary hover:underline min-w-0"
+                                title="Şartname dosyasını indir / aç"
                               >
-                                <CheckCircleIcon className="h-4 w-4" />
-                                <span>2. Aşama Tümünü İşle ({selectedBatch.items.filter(i => i.status === 'pending_mali_isler' || i.status === 'partially_delivered').length} Ürün)</span>
-                              </button>
+                                <PaperClipIcon className="h-4 w-4 shrink-0" />
+                                <span className="truncate">{modalSpecName}</span>
+                              </a>
+                            ) : (
+                              <p className="text-xs text-base-content/50">Ekli şartname dosyası yok.</p>
                             )}
-
-                            {selectedBatch.items.some(i => i.status === 'pending_supervisor' || i.status === 'pending_mali_isler' || i.status === 'partially_delivered') && (
+                            <div className="flex flex-wrap gap-2">
+                              {modalSpecUrl && (
+                                <a
+                                  href={modalSpecUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={() => recordActionLog(b.batchId, 'DOWNLOAD', 'Şartname dosyası indirildi')}
+                                  className="btn btn-outline btn-xs gap-1.5 rounded-lg font-bold"
+                                >
+                                  <ArrowDownTrayIcon className="h-3.5 w-3.5" />
+                                  Dosyayı İndir
+                                </a>
+                              )}
                               <button
-                                onClick={() => handleBulkApproveBatch(selectedBatch, 'reject')}
-                                className="btn btn-error btn-outline btn-xs md:btn-sm gap-1.5 rounded-xl font-bold"
-                                title="Bu işe ait bekleyen tüm malzemeleri reddeder"
+                                onClick={() => {
+                                  setIsBatchDetailModalOpen(false);
+                                  handleOpenPrintModal(b);
+                                }}
+                                className="btn btn-primary btn-xs gap-1.5 rounded-lg font-bold text-white"
                               >
-                                <XCircleIcon className="h-4 w-4" />
-                                <span>Tümünü Reddet</span>
+                                <PrinterIcon className="h-3.5 w-3.5" />
+                                Çıktı Al / PDF
                               </button>
-                            )}
+                            </div>
                           </div>
                         </div>
 
-                        {/* Scroll-safe Material Items Table */}
-                        <div className="space-y-3">
-                          <div className="overflow-x-auto max-h-[68vh] overflow-y-auto border border-base-200 rounded-2xl relative">
-                            <table className="table table-zebra w-full text-xs">
-                              <thead className="sticky top-0 z-20 bg-base-200/90 backdrop-blur-md">
-                                <tr>
-                                  <th className="font-bold w-8 text-center">#</th>
-                                  <th className="font-bold">Malzemenin Cinsi</th>
-                                  <th className="font-bold">Malzeme Adı</th>
-                                  <th className="font-bold text-center">Talep Edilen</th>
-                                  <th className="font-bold text-center min-w-[130px]">
-                                    <span className="flex items-center justify-center gap-1 text-primary">
-                                      <span>Verilen (Depo)</span>
+                        {/* Toplu işlem çubuğu (yalnızca inceleyen roller) */}
+                        {isReviewer && (
+                          <div className="flex flex-wrap items-center justify-between gap-3 bg-base-200/70 p-3 rounded-2xl border border-base-200">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <button
+                                onClick={() => {
+                                  handleReleaseInspect(b);
+                                  setIsBatchDetailModalOpen(false);
+                                }}
+                                className="btn btn-outline btn-warning btn-xs gap-1.5 rounded-lg font-bold"
+                                title="İncelemeyi Bırak"
+                              >
+                                <ArrowUturnLeftIcon className="h-3.5 w-3.5" />
+                                İncelemeyi Bırak
+                              </button>
+                              <button
+                                onClick={() => handleOpenLogModal(b)}
+                                className="btn btn-outline btn-secondary btn-xs gap-1.5 rounded-lg font-bold"
+                              >
+                                <ClipboardDocumentCheckIcon className="h-3.5 w-3.5" />
+                                Loglar
+                              </button>
+                            </div>
+
+                            <div className="flex items-center gap-2 flex-wrap">
+                              {b.items.some((i) => (isAdmin || isSupervisor) && i.status === 'pending_supervisor') && (
+                                <button
+                                  onClick={() => handleBulkApproveBatch(b, 'approve')}
+                                  className="btn btn-success btn-xs md:btn-sm gap-1.5 rounded-xl font-extrabold text-white"
+                                  title="Bu işe ait TÜM malzemeleri 1. Aşamada tek tıkla toplu onaylar"
+                                >
+                                  <CheckCircleIcon className="h-4 w-4" />
+                                  <span>1. Aşama Tümünü Onayla ({b.items.filter((i) => i.status === 'pending_supervisor').length})</span>
+                                </button>
+                              )}
+
+                              {b.items.some((i) => (isAdmin || isMaliIsler) && (i.status === 'pending_mali_isler' || i.status === 'partially_delivered')) && (
+                                <button
+                                  onClick={() => handleBulkApproveBatch(b, 'approve')}
+                                  className="btn btn-success btn-xs md:btn-sm gap-1.5 rounded-xl font-extrabold text-white"
+                                  title="Bu işe ait malzemeleri 2. Aşamada (Mali İşler/Satın Alma) girilen miktarlara göre toplu işleme alır"
+                                >
+                                  <CheckCircleIcon className="h-4 w-4" />
+                                  <span>2. Aşama Tümünü İşle ({b.items.filter((i) => i.status === 'pending_mali_isler' || i.status === 'partially_delivered').length})</span>
+                                </button>
+                              )}
+
+                              {b.items.some((i) => i.status === 'pending_supervisor' || i.status === 'pending_mali_isler' || i.status === 'partially_delivered') && (
+                                <button
+                                  onClick={() => handleBulkApproveBatch(b, 'reject')}
+                                  className="btn btn-error btn-outline btn-xs md:btn-sm gap-1.5 rounded-xl font-bold"
+                                  title="Bu işe ait bekleyen tüm malzemeleri reddeder"
+                                >
+                                  <XCircleIcon className="h-4 w-4" />
+                                  <span>Tümünü Reddet</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Malzeme listesi */}
+                        <div className="space-y-2">
+                          <h4 className="text-xs font-extrabold uppercase tracking-wide text-base-content/60">
+                            Talep Edilen Malzemeler ({b.items.length})
+                          </h4>
+                          <ul className="rounded-2xl border border-base-200 divide-y divide-base-200 overflow-hidden">
+                            {b.items.map((item, idx) => {
+                              const currentGiven = itemGivenQuantities[item._id] !== undefined ? itemGivenQuantities[item._id] : (item.givenQuantity || 0);
+                              const currentRemaining = Math.max(0, item.quantity - currentGiven);
+
+                              const canSupervisorApprove = (isAdmin || isSupervisor) && item.status === 'pending_supervisor';
+                              const isSameUserAsSupervisor = item.supervisorReviewer?._id === currentUser?._id;
+                              const canMaliIslerApprove =
+                                (isAdmin || isMaliIsler) &&
+                                (item.status === 'pending_mali_isler' || item.status === 'partially_delivered' || (item.status === 'approved' && currentRemaining > 0)) &&
+                                (!isSameUserAsSupervisor || isAdmin);
+
+                              const isOwner = currentUser?._id && item.requester?._id && String(item.requester._id) === String(currentUser._id);
+                              const canEdit = (isOwner || isAdmin || isMaliIsler) && item.status !== 'approved';
+                              const hasActions = canEdit || canSupervisorApprove || canMaliIslerApprove;
+                              const pct = item.quantity > 0 ? Math.min(100, Math.round((currentGiven / item.quantity) * 100)) : 0;
+
+                              return (
+                                <li key={item._id} className="p-4 flex flex-col lg:flex-row lg:items-center gap-4 bg-base-100">
+                                  <div className="flex items-start gap-3 flex-1 min-w-0">
+                                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-base-200 text-xs font-black text-base-content/70">
+                                      {idx + 1}
                                     </span>
-                                  </th>
-                                  <th className="font-bold text-center min-w-[150px]">
-                                    <span className="flex items-center justify-center gap-1 text-amber-600">
-                                      <span>Kalan (Satın Alınacak)</span>
-                                    </span>
-                                  </th>
-                                  <th className="font-bold text-center">Durum</th>
-                                  <th className="font-bold text-right">Onay İşlemi</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {selectedBatch.items.map((item, idx) => {
-                                  const currentGiven = itemGivenQuantities[item._id] !== undefined ? itemGivenQuantities[item._id] : (item.givenQuantity || 0);
-                                  const currentRemaining = Math.max(0, item.quantity - currentGiven);
+                                    <div className="min-w-0 space-y-1">
+                                      <p className="text-sm font-bold text-base-content break-words">{item.materialName}</p>
+                                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                                        <span className="badge badge-ghost badge-sm font-semibold">{item.materialType}</span>
+                                        <span className="font-bold text-base-content/80">Talep: {item.quantity} {item.unit}</span>
+                                      </div>
+                                    </div>
+                                  </div>
 
-                                  const canSupervisorApprove =
-                                    (isAdmin || isSupervisor) && item.status === 'pending_supervisor';
-                                  const isSameUserAsSupervisor = item.supervisorReviewer?._id === currentUser?._id;
-                                  const canMaliIslerApprove =
-                                    (isAdmin || isMaliIsler) &&
-                                    (item.status === 'pending_mali_isler' || item.status === 'partially_delivered' || (item.status === 'approved' && currentRemaining > 0)) &&
-                                    (!isSameUserAsSupervisor || isAdmin);
+                                  {/* Karşılanan miktar */}
+                                  <div className="lg:w-60 space-y-1.5">
+                                    {canMaliIslerApprove ? (
+                                      <div className="flex items-center gap-1.5">
+                                        <span className="text-[11px] font-semibold text-base-content/60">Depodan verilen:</span>
+                                        <input
+                                          type="number"
+                                          min={0}
+                                          max={item.quantity}
+                                          value={currentGiven}
+                                          onChange={(e) => handleGivenQuantityChange(item._id, e.target.value, item.quantity)}
+                                          className="input input-bordered input-xs w-16 text-center font-black text-primary border-primary/50 rounded-lg bg-base-100"
+                                          title={`Depodan verilecek adedi giriniz (En fazla ${item.quantity})`}
+                                          aria-label={`${item.materialName} depodan verilen miktar`}
+                                        />
+                                        <span className="text-[11px] font-semibold text-base-content/60">{item.unit}</span>
+                                      </div>
+                                    ) : (
+                                      <p className="text-xs font-semibold text-base-content/70">
+                                        Depodan verilen: <span className="font-black text-base-content">{currentGiven} {item.unit}</span>
+                                      </p>
+                                    )}
+                                    <progress
+                                      className={`progress w-full h-1.5 ${currentRemaining === 0 ? 'progress-success' : 'progress-info'}`}
+                                      value={pct}
+                                      max={100}
+                                      aria-label="Karşılanma oranı"
+                                    />
+                                    <p className={`text-[11px] font-bold ${currentRemaining === 0 ? 'text-emerald-600' : 'text-amber-600'}`}>
+                                      {currentRemaining === 0 ? 'Tamamı depodan karşılandı' : `${currentRemaining} ${item.unit} satın alınacak`}
+                                    </p>
+                                  </div>
 
-                                  const isOwner = currentUser?._id && item.requester?._id && String(item.requester._id) === String(currentUser._id);
-                                  const canEdit = (isOwner || isAdmin || isMaliIsler) && item.status !== 'approved';
+                                  <div className="lg:w-44 flex lg:justify-center">
+                                    <RequestStatusBadge status={item.status} remaining={item.remainingQuantity !== undefined ? item.remainingQuantity : currentRemaining} />
+                                  </div>
 
-                                  return (
-                                    <tr key={item._id}>
-                                      <td className="font-bold text-center">{idx + 1}</td>
-                                      <td>
-                                        <span className="badge badge-ghost badge-sm font-bold">{item.materialType}</span>
-                                      </td>
-                                      <td className="font-bold text-sm text-base-content">{item.materialName}</td>
-                                      <td className="font-black text-center text-xs">
-                                        <span className="badge badge-outline font-extrabold text-base-content/90 text-xs px-2.5 py-1.5">
-                                          {item.quantity} {item.unit}
-                                        </span>
-                                      </td>
-                                      <td className="text-center">
-                                        {canMaliIslerApprove ? (
-                                          <div className="flex items-center justify-center gap-1">
-                                            <input
-                                              type="number"
-                                              min={0}
-                                              max={item.quantity}
-                                              value={itemGivenQuantities[item._id] !== undefined ? itemGivenQuantities[item._id] : (item.givenQuantity || 0)}
-                                              onChange={(e) => handleGivenQuantityChange(item._id, e.target.value, item.quantity)}
-                                              className="input input-bordered input-xs w-16 text-center font-black text-primary border-primary/50 focus:border-primary focus:ring-1 focus:ring-primary rounded-lg bg-base-100"
-                                              title={`Depodan verilecek adedi giriniz (En fazla ${item.quantity})`}
-                                            />
-                                            <span className="text-[11px] font-semibold text-base-content/60">{item.unit}</span>
-                                          </div>
-                                        ) : (
-                                          <div className="flex items-center justify-center">
-                                            <span className={`badge badge-sm font-black ${(item.givenQuantity || 0) > 0 ? 'badge-info text-white' : 'badge-ghost text-base-content/60'}`}>
-                                              {item.givenQuantity || 0} {item.unit} Verildi
-                                            </span>
-                                          </div>
-                                        )}
-                                      </td>
-                                      <td className="text-center">
-                                        <div className="flex items-center justify-center">
-                                          {currentRemaining === 0 ? (
-                                            <span className="font-black text-xs text-emerald-600">
-                                              0 {item.unit} (Tamamı Depodan)
-                                            </span>
-                                          ) : (
-                                            <span className="font-black text-xs text-amber-600">
-                                              {currentRemaining} {item.unit} Satın Alınacak
-                                            </span>
-                                          )}
-                                        </div>
-                                      </td>
-                                      <td className="text-center">
-                                        {item.status === 'pending_supervisor' && (
-                                          <UiStatusBadge tone="warning" icon={null}>1. Aşama Bekliyor</UiStatusBadge>
-                                        )}
-                                        {item.status === 'pending_mali_isler' && (
-                                          <UiStatusBadge tone="info" icon={null}>Satın Alma Bekliyor</UiStatusBadge>
-                                        )}
-                                        {item.status === 'partially_delivered' && (
-                                          <UiStatusBadge tone="neutral" icon={null}>Kısmi Verildi ({item.remainingQuantity !== undefined ? item.remainingQuantity : currentRemaining} Satın Alınacak)</UiStatusBadge>
-                                        )}
-                                        {item.status === 'approved' && (
-                                          <UiStatusBadge tone="success" icon={null}>Tamamlandı (Onaylandı)</UiStatusBadge>
-                                        )}
-                                        {item.status === 'rejected' && (
-                                          <UiStatusBadge tone="danger" icon={null}>Reddedildi</UiStatusBadge>
-                                        )}
-                                      </td>
-                                      <td className="text-right">
-                                        <div className="flex items-center justify-end gap-1 flex-wrap">
-                                          {canEdit && (
-                                            <button
-                                              onClick={() => handleOpenEditModal(item)}
-                                              className="btn btn-warning btn-xs font-bold rounded-lg gap-1"
-                                              title="Talebini Düzenle"
-                                            >
-                                              Düzenle
-                                            </button>
-                                          )}
+                                  {hasActions && (
+                                    <div className="flex items-center gap-1.5 flex-wrap lg:w-52 lg:justify-end">
+                                      {canEdit && (
+                                        <button
+                                          onClick={() => handleOpenEditModal(item)}
+                                          className="btn btn-warning btn-xs font-bold rounded-lg"
+                                          title="Talebini Düzenle"
+                                        >
+                                          Düzenle
+                                        </button>
+                                      )}
+                                      {canSupervisorApprove && (
+                                        <>
+                                          <button
+                                            onClick={() => handleOpenReviewModal(item, 'approve')}
+                                            className="btn btn-primary btn-xs font-bold rounded-lg"
+                                          >
+                                            1. Aşama Onayla
+                                          </button>
+                                          <button
+                                            onClick={() => handleOpenReviewModal(item, 'reject')}
+                                            className="btn btn-error btn-xs text-white font-bold rounded-lg"
+                                          >
+                                            Reddet
+                                          </button>
+                                        </>
+                                      )}
+                                      {canMaliIslerApprove && (
+                                        <>
+                                          <button
+                                            onClick={() => handleOpenReviewModal(item, 'approve')}
+                                            className={`btn btn-xs text-white font-bold rounded-lg ${currentRemaining === 0 ? 'btn-success' : 'btn-info'}`}
+                                            title={currentRemaining === 0 ? 'Tümü teslim edildi, tamamla ve onayla' : 'Kısmi teslimatı kaydet / güncelle'}
+                                          >
+                                            {currentRemaining === 0 ? 'Tamamla ve Onayla' : 'Teslim Et / Güncelle'}
+                                          </button>
+                                          <button
+                                            onClick={() => handleOpenReviewModal(item, 'reject')}
+                                            className="btn btn-error btn-xs text-white font-bold rounded-lg"
+                                          >
+                                            Reddet
+                                          </button>
+                                        </>
+                                      )}
+                                    </div>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
 
-                                          {canSupervisorApprove && (
-                                            <>
-                                              <button
-                                                onClick={() => handleOpenReviewModal(item, 'approve')}
-                                                className="btn btn-primary btn-xs font-bold rounded-lg"
-                                              >
-                                                1. Aşama Onayla
-                                              </button>
-                                              <button
-                                                onClick={() => handleOpenReviewModal(item, 'reject')}
-                                                className="btn btn-error btn-xs text-white font-bold rounded-lg"
-                                              >
-                                                Reddet
-                                              </button>
-                                            </>
-                                          )}
-                                          {canMaliIslerApprove && (
-                                            <>
-                                              <button
-                                                onClick={() => handleOpenReviewModal(item, 'approve')}
-                                                className={`btn btn-xs text-white font-bold rounded-lg ${currentRemaining === 0 ? 'btn-success' : 'btn-info'}`}
-                                                title={currentRemaining === 0 ? 'Tümü teslim edildi, tamamla ve onayla' : 'Kısmi teslimatı kaydet / güncelle'}
-                                              >
-                                                {currentRemaining === 0 ? 'Tamamla ve Onayla' : 'Teslim Et / Güncelle'}
-                                              </button>
-                                              <button
-                                                onClick={() => handleOpenReviewModal(item, 'reject')}
-                                                className="btn btn-error btn-xs text-white font-bold rounded-lg"
-                                              >
-                                                Reddet
-                                              </button>
-                                            </>
-                                          )}
-                                          {!canEdit && !canSupervisorApprove && !canMaliIslerApprove && (
-                                            <span className="text-[11px] text-base-content/40 italic">Tamamlandı / Yetki Dışı</span>
-                                          )}
-                                        </div>
-                                      </td>
-                                    </tr>
-                                  );
-                                })}
-                              </tbody>
-                            </table>
+                        {/* İnceleme notları (talep sahibi neden reddedildiğini / ne not düşüldüğünü görebilsin) */}
+                        {notedItems.length > 0 && (
+                          <div className="space-y-2">
+                            <h4 className="text-xs font-extrabold uppercase tracking-wide text-base-content/60">İnceleme Notları</h4>
+                            <div className="space-y-2">
+                              {notedItems.map((item) => (
+                                <div key={item._id} className="p-3 rounded-2xl border border-base-200 bg-base-200/40 text-xs space-y-1">
+                                  <p className="font-bold text-base-content">{item.materialName}</p>
+                                  {item.supervisorNote && (
+                                    <p className="text-base-content/80">
+                                      <span className="font-semibold">1. Aşama{item.supervisorReviewer?.name ? ` (${item.supervisorReviewer.name})` : ''}:</span> {item.supervisorNote}
+                                    </p>
+                                  )}
+                                  {item.maliIslerNote && (
+                                    <p className="text-base-content/80">
+                                      <span className="font-semibold">Satın Alma / Mali İşler{item.maliIslerReviewer?.name ? ` (${item.maliIslerReviewer.name})` : ''}:</span> {item.maliIslerNote}
+                                    </p>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
                           </div>
-                        </div>
+                        )}
 
-                        {/* Shared Gerekçe & Şartname Display in Inspect Modal */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-                          {selectedBatch.items.find(i => i.description)?.description && (
-                            <div className="p-4 bg-base-200/50 rounded-2xl border border-base-200 space-y-1">
-                              <div className="font-extrabold text-xs text-base-content flex items-center gap-1.5">
-                                <DocumentTextIcon className="h-4 w-4 text-primary" />
-                                Talep Gerekçesi / Açıklama:
+                        {/* Gerekçe & şartname metni */}
+                        {(sharedDesc || sharedSpec) && (
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {sharedDesc && (
+                              <div className="p-4 bg-base-200/50 rounded-2xl border border-base-200 space-y-1">
+                                <div className="font-extrabold text-xs text-base-content flex items-center gap-1.5">
+                                  <DocumentTextIcon className="h-4 w-4 text-primary" />
+                                  Talep Gerekçesi / Açıklama
+                                </div>
+                                <p className="text-xs text-base-content/80 leading-relaxed whitespace-pre-line">{sharedDesc}</p>
                               </div>
-                              <p className="text-xs text-base-content/80 leading-relaxed">
-                                {selectedBatch.items.find(i => i.description)?.description}
-                              </p>
-                            </div>
-                          )}
-
-                          {selectedBatch.items.find(i => i.specification)?.specification && (
-                            <div className="p-4 bg-base-200/50 rounded-2xl border border-base-200 space-y-1">
-                              <div className="font-extrabold text-xs text-base-content flex items-center gap-1.5">
-                                <ClipboardDocumentListIcon className="h-4 w-4 text-secondary" />
-                                Teknik Şartname / Özel Detaylar:
+                            )}
+                            {sharedSpec && (
+                              <div className="p-4 bg-base-200/50 rounded-2xl border border-base-200 space-y-1">
+                                <div className="font-extrabold text-xs text-base-content flex items-center gap-1.5">
+                                  <ClipboardDocumentListIcon className="h-4 w-4 text-secondary" />
+                                  Teknik Şartname / Özel Detaylar
+                                </div>
+                                <p className="text-xs text-base-content/80 leading-relaxed whitespace-pre-line">{sharedSpec}</p>
                               </div>
-                              <p className="text-xs text-base-content/80 leading-relaxed">
-                                {selectedBatch.items.find(i => i.specification)?.specification}
-                              </p>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Yüklenen Şartname DOSYASI İndir / Görüntüle Butonu */}
-                        {modalSpecUrl && (
-                          <div className="p-4 bg-accent/10 border border-accent/20 rounded-2xl flex items-center justify-between gap-4">
-                            <div className="space-y-0.5">
-                              <div className="font-extrabold text-xs text-accent flex items-center gap-1.5">
-                                <PaperClipIcon className="h-4 w-4 text-accent" />
-                                Yüklenen Teknik Şartname Dosyası:
-                              </div>
-                              <div className="text-xs font-bold text-base-content">
-                                {selectedBatch.items.find(i => i.specificationFileName)?.specificationFileName || 'Ekli Şartname Belgesi'}
-                              </div>
-                            </div>
-
-                            <a
-                              href={modalSpecUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="btn btn-accent btn-sm gap-1.5 font-bold rounded-xl text-white shrink-0"
-                            >
-                              <ArrowDownTrayIcon className="h-4 w-4" />
-                              Şartname Dosyasını İndir / Aç (PDF/Word/RAR)
-                            </a>
+                            )}
                           </div>
                         )}
                       </div>
 
-                      {/* Fixed Footer Bottom */}
-                      <div className="p-4 px-6 border-t border-base-200 bg-base-200/40 shrink-0 flex items-center justify-between">
-                        <div className="text-xs font-bold text-base-content/60">
-                          Toplam {selectedBatch.items.length} Kalem Malzeme İnceleniyor
+                      {/* Alt çubuk */}
+                      <div className="px-6 py-3 border-t border-base-200 bg-base-200/40 shrink-0 flex items-center justify-between gap-3">
+                        <div className="text-xs font-semibold text-base-content/60">
+                          Toplam {b.items.length} kalem malzeme
                         </div>
-                        <button
-                          onClick={() => setIsBatchDetailModalOpen(false)}
-                          className="btn btn-primary btn-sm rounded-xl font-bold text-white"
-                        >
-                          Kapat
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => {
+                              setIsBatchDetailModalOpen(false);
+                              handleOpenPrintModal(b);
+                            }}
+                            className="btn btn-outline btn-sm gap-1.5 rounded-xl font-bold"
+                          >
+                            <PrinterIcon className="h-4 w-4" />
+                            Çıktı Al
+                          </button>
+                          <button
+                            onClick={() => setIsBatchDetailModalOpen(false)}
+                            className="btn btn-primary btn-sm rounded-xl font-bold text-white"
+                          >
+                            Kapat
+                          </button>
+                        </div>
                       </div>
                     </div>
                   );
@@ -2100,10 +2178,10 @@ export default function MalzemeTalepPool({
             leaveFrom="opacity-100"
             leaveTo="opacity-0"
           >
-            <div className="fixed inset-0 bg-base-content/50 backdrop-blur-sm" />
+            <div className="fixed inset-0 bg-base-content/50 backdrop-blur-sm print:hidden" />
           </Transition.Child>
 
-          <div className="fixed inset-0 z-10 overflow-y-auto p-4 flex items-center justify-center">
+          <div className="fixed inset-0 z-10 overflow-y-auto p-4 flex items-center justify-center print:static print:block print:overflow-visible print:p-0">
             <Transition.Child
               as={Fragment}
               enter="ease-out duration-300"
@@ -2113,7 +2191,7 @@ export default function MalzemeTalepPool({
               leaveFrom="opacity-100 scale-100"
               leaveTo="opacity-0 scale-95"
             >
-              <Dialog.Panel className="w-full max-w-4xl bg-white text-gray-900 rounded-3xl p-6 md:p-8 shadow-2xl border border-gray-200 space-y-6">
+              <Dialog.Panel className="w-full max-w-4xl bg-white text-gray-900 rounded-3xl p-6 md:p-8 shadow-2xl border border-gray-200 space-y-6 print:max-w-none print:rounded-none print:shadow-none print:border-0 print:p-0">
                 {/* Print Controls */}
                 <div className="flex items-center justify-between border-b pb-4 print:hidden">
                   <div className="flex items-center gap-2">
@@ -2150,7 +2228,8 @@ export default function MalzemeTalepPool({
                 {/* Printable Document Area */}
                 {(() => {
                   const printItems = printBatch ? printBatch.items : reportItems;
-                  const requesterName = printBatch ? printBatch.requester?.name : (requests[0]?.requester?.name || 'Sistem Kullanıcısı');
+                  const distinctRequesters = new Set(printItems.map((i) => String(i.requester?._id || i.requester?.name || '')));
+                  const requesterName = printBatch ? printBatch.requester?.name : (distinctRequesters.size > 1 ? 'Birden fazla personel' : (printItems[0]?.requester?.name || 'Sistem Kullanıcısı'));
                   const supervisorUser = printItems.find(i => i.supervisorReviewer)?.supervisorReviewer;
                   const maliIslerUser = printItems.find(i => i.maliIslerReviewer)?.maliIslerReviewer;
 

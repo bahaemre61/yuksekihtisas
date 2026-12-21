@@ -1045,7 +1045,9 @@ paths:
     get:
       tags: [Malzeme Talepleri]
       summary: Malzeme talepleri
-      description: "Roller: `admin`, `supervisor`, `amir`, `kanit_sorumlu`, `mali_isler`."
+      description: |
+        `admin`, `supervisor`, `amir`, `kanit_sorumlu`, `raportor` ve `mali_isler` tüm talepleri görür.
+        Diğer kullanıcılar kendi taleplerini ve hiyerarşide (`manager` zinciri) kendilerine bağlı personelin taleplerini görür.
       responses:
         '200':
           description: Talepler
