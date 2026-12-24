@@ -4,7 +4,7 @@ import User from '@/src/lib/models/User';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { serialize } from 'cookie'; // Cookie oluşturmak için
-import { issueTokenPair } from '@/src/lib/mobileAuth';
+import { issueTokenPair, ACCESS_TTL_SECONDS } from '@/src/lib/mobileAuth';
 
 export async function POST(request: Request) {
   try {
@@ -46,14 +46,14 @@ export async function POST(request: Request) {
     const token = jwt.sign(
       payload,
       process.env.JWT_SECRET!,
-      { expiresIn: '6h' }
+      { expiresIn: ACCESS_TTL_SECONDS }
     );
 
     const serializedCookie = serialize('token', token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'strict',
-      maxAge: 60 * 60,
+      maxAge: ACCESS_TTL_SECONDS,
       path: '/',
     });
 

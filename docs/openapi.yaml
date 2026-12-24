@@ -1181,7 +1181,7 @@ paths:
       summary: Onay adımı (süpervizör veya mali işler)
       description: |
         Aşama 1 (`pending_supervisor`): `admin`, `supervisor`, `amir`, `kanit_sorumlu`, `raportor`.
-        Aşama 2 (`pending_mali_isler`): `admin`, `mali_isler`. `givenQuantity` ile kısmi teslimat yapılabilir.
+        Aşama 2 (`pending_mali_isler`): `admin`, `mali_isler`. `givenQuantity` ile kısmi teslimat yapılabilir. `mali_isler` kullanıcısı önce işi almalıdır (`POST /api/material-requests/claims`), aksi halde 403 döner. Aynı kural toplu onayda da geçerlidir.
       parameters:
         - $ref: '#/components/parameters/Id'
       requestBody:
@@ -1249,7 +1249,7 @@ paths:
                     requestId: { type: string }
                     userName: { type: string }
                     userRole: { type: string }
-                    action: { type: string, enum: [INSPECT, DOWNLOAD, REVIEW_APPROVE, REVIEW_REJECT, RELEASE_INSPECT] }
+                    action: { type: string, enum: [INSPECT, DOWNLOAD, REVIEW_APPROVE, REVIEW_REJECT, RELEASE_INSPECT, CLAIM, RELEASE_CLAIM] }
                     actionDetails: { type: string }
                     createdAt: { type: string, format: date-time }
     post:
@@ -1270,6 +1270,51 @@ paths:
       responses:
         '201': { $ref: '#/components/responses/Success' }
         '400': { $ref: '#/components/responses/BadRequest' }
+
+  /api/material-requests/claims:
+    get:
+      tags: [Malzeme Talepleri]
+      summary: 2. aşama iş takibi (hangi iş kimde)
+      description: İnceleme rolleri (admin, supervisor, amir, kanit_sorumlu, raportor, mali_isler) erişebilir.
+      responses:
+        '200':
+          description: İş kayıtları
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  claims:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        batchId: { type: string }
+                        user: { type: string }
+                        userName: { type: string }
+                        status: { type: string, enum: [claimed, released] }
+                        claimedAt: { type: string, format: date-time }
+                        releasedAt: { type: string, format: date-time, nullable: true }
+                        releasedByName: { type: string }
+    post:
+      tags: [Malzeme Talepleri]
+      summary: İşi al veya bırak
+      description: Yalnızca mali_isler ve admin. 2. aşama onay/ret işlemi için mali_isler kullanıcısının işi önce alması gerekir (aksi halde status ve bulk-status uçları 403 döner; admin muaftır). İşi yalnızca üzerinde olan kişi (veya admin) bırakabilir. Tekli talepler için batchId "SINGLE-<talepId>" gönderilir.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [batchId, action]
+              properties:
+                batchId: { type: string }
+                action: { type: string, enum: [claim, release] }
+      responses:
+        '200': { $ref: '#/components/responses/Success' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { description: Yetki yok }
+        '409': { description: İş başka bir personelin üzerinde ya da sizde değil }
 
   # ───────────────────────── TOPLANTILAR ─────────────────────────
   /api/meetings:

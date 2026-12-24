@@ -83,10 +83,21 @@ export interface IActionLog {
   userName: string;
   userEmail: string;
   userRole: string;
-  action: 'INSPECT' | 'DOWNLOAD' | 'REVIEW_APPROVE' | 'REVIEW_REJECT' | 'RELEASE_INSPECT';
+  action: 'INSPECT' | 'DOWNLOAD' | 'REVIEW_APPROVE' | 'REVIEW_REJECT' | 'RELEASE_INSPECT' | 'CLAIM' | 'RELEASE_CLAIM';
   actionDetails?: string;
   createdAt: string;
 }
+
+interface IClaim {
+  batchId: string;
+  user: string;
+  userName: string;
+  status: 'claimed' | 'released';
+  releasedByName?: string;
+}
+
+const isStage2 = (batch: IBatchGroup) =>
+  batch.items.some((i) => i.status === 'pending_mali_isler' || i.status === 'partially_delivered');
 
 export default function MalzemeTalepPool({
   currentUser,
@@ -112,6 +123,11 @@ export default function MalzemeTalepPool({
 
   // Logs state
   const [logsMap, setLogsMap] = useState<Record<string, { logs: IActionLog[]; counts: { inspectCount: number; downloadCount: number; totalClicks: number } }>>({});
+
+  // 2. aşama iş takibi: hangi iş kimin üzerinde
+  const [claimsMap, setClaimsMap] = useState<Record<string, IClaim>>({});
+  const [workFilter, setWorkFilter] = useState<string>('all'); // all | mine | free | released | user:<id>
+  const [claimBusy, setClaimBusy] = useState<string | null>(null);
 
   // Batch Detail / Action Modal State
   const [isBatchDetailModalOpen, setIsBatchDetailModalOpen] = useState(false);
@@ -198,7 +214,35 @@ export default function MalzemeTalepPool({
 
   useEffect(() => {
     fetchRequests();
+    // Başkalarının aldığı/bıraktığı işler sayfa yenilenmeden görünsün
+    const timer = setInterval(fetchClaims, 30000);
+    return () => clearInterval(timer);
   }, []);
+
+  const fetchClaims = async () => {
+    try {
+      const res = await axios.get('/api/material-requests/claims');
+      const map: Record<string, IClaim> = {};
+      (res.data.claims as IClaim[]).forEach((c) => {
+        map[c.batchId] = c;
+      });
+      setClaimsMap(map);
+    } catch (err) {
+      console.error('Fetch claims error:', err);
+    }
+  };
+
+  const handleClaim = async (batch: IBatchGroup, action: 'claim' | 'release') => {
+    setClaimBusy(batch.batchId);
+    try {
+      await axios.post('/api/material-requests/claims', { batchId: batch.batchId, action });
+    } catch (err: any) {
+      setFeedback({ type: 'error', text: err.response?.data?.msg || 'İşlem yapılamadı' });
+    } finally {
+      await Promise.all([fetchClaims(), fetchAllLogs()]);
+      setClaimBusy(null);
+    }
+  };
 
   const fetchRequests = async () => {
     setLoading(true);
@@ -206,6 +250,7 @@ export default function MalzemeTalepPool({
       const res = await axios.get('/api/material-requests');
       setRequests(res.data);
       fetchAllLogs();
+      fetchClaims();
     } catch (err) {
       console.error('Fetch material requests error:', err);
     } finally {
@@ -321,6 +366,38 @@ export default function MalzemeTalepPool({
     return Object.values(map);
   }, [requests]);
 
+  // İş takibi sayıları yalnızca 2. aşamadaki işler üzerinden hesaplanır
+  const workStats = (() => {
+    const people: Record<string, { name: string; count: number }> = {};
+    let mine = 0;
+    let free = 0;
+    let released = 0;
+    groupedBatches.filter(isStage2).forEach((b) => {
+      const claim = claimsMap[b.batchId];
+      if (claim?.status !== 'claimed') {
+        free++;
+        if (claim?.status === 'released') released++;
+      } else if (claim.user === currentUser?._id) {
+        mine++;
+      } else {
+        const person = (people[claim.user] ||= { name: claim.userName, count: 0 });
+        person.count++;
+      }
+    });
+    return { people: Object.entries(people), mine, free, released };
+  })();
+
+  const matchesWorkFilter = (batch: IBatchGroup) => {
+    if (workFilter === 'all') return true;
+    if (!isStage2(batch)) return false;
+    const claim = claimsMap[batch.batchId];
+    const holder = claim?.status === 'claimed' ? claim.user : null;
+    if (workFilter === 'mine') return holder === currentUser?._id;
+    if (workFilter === 'free') return !holder;
+    if (workFilter === 'released') return claim?.status === 'released';
+    return holder === workFilter.slice('user:'.length);
+  };
+
   // Filtered Batches
   const filteredBatches = groupedBatches.filter((batch) => {
     const term = searchTerm.toLowerCase().trim();
@@ -328,6 +405,8 @@ export default function MalzemeTalepPool({
     if (statusFilter !== 'all' && batch.status !== statusFilter) {
       return false;
     }
+
+    if (!matchesWorkFilter(batch)) return false;
 
     if (!term) return true;
 
@@ -380,13 +459,13 @@ export default function MalzemeTalepPool({
     };
     groupedBatches.forEach((b) => {
       counts[b.status]++;
-      if (inspectionStatusMap[b.batchId]?.status === 'inspecting') counts.inspecting++;
+      if (!isStage2(b) && inspectionStatusMap[b.batchId]?.status === 'inspecting') counts.inspecting++;
     });
     return counts;
   }, [groupedBatches, inspectionStatusMap]);
 
   // Aktif arama/filtre varsa raporlar (Excel/Yazdır) sadece görüntülenen listeyi kapsar
-  const hasActiveFilter = statusFilter !== 'all' || searchTerm.trim() !== '';
+  const hasActiveFilter = statusFilter !== 'all' || workFilter !== 'all' || searchTerm.trim() !== '';
   const reportItems = React.useMemo(() => {
     return hasActiveFilter ? filteredBatches.flatMap((b) => b.items) : requests;
   }, [hasActiveFilter, filteredBatches, requests]);
@@ -623,6 +702,29 @@ export default function MalzemeTalepPool({
   const isAdmin = role === 'admin';
   const isSupervisor = role === 'supervisor' || role === 'amir' || role === 'kanit_sorumlu' || role === 'raportor';
   const isMaliIsler = role === 'mali_isler';
+  const canClaim = isAdmin || isMaliIsler;
+
+  // Listede ve inceleme penceresinde kullanılan "İşi Al / İşi Bırak" düğmesi
+  const renderClaimButton = (batch: IBatchGroup, sizeClass: string) => {
+    if (!canClaim || !isStage2(batch)) return null;
+    const claim = claimsMap[batch.batchId];
+    const held = claim?.status === 'claimed';
+    if (held && claim.user !== currentUser?._id && !isAdmin) return null;
+    return (
+      <button
+        type="button"
+        disabled={claimBusy === batch.batchId}
+        onClick={() => handleClaim(batch, held ? 'release' : 'claim')}
+        className={`inline-flex items-center rounded-lg px-3 text-[12.5px] font-semibold transition-colors disabled:opacity-50 ${sizeClass} ${
+          held
+            ? 'border border-status-danger-border bg-status-danger-bg text-status-danger-fg hover:opacity-90'
+            : 'bg-primary text-primary-content hover:bg-primary/90'
+        }`}
+      >
+        {held ? 'İşi Bırak' : 'İşi Al'}
+      </button>
+    );
+  };
 
   return (
     <div className="w-full space-y-5">
@@ -631,7 +733,7 @@ export default function MalzemeTalepPool({
         <div>
           <h1 className="text-[26px] font-bold leading-tight text-base-content">Malzeme Talep Kontrol &amp; Onay Havuzu</h1>
           <p className="mt-1 text-sm text-base-content/60">
-            Amir (1. Aşama) ve Mali İşler / Depo (2. Aşama) onayı, depodan miktar düşümü ve işlem logları.
+            Amir (1. Aşama) ve Satın Alma Birimi / Depo (2. Aşama) onayı, depodan miktar düşümü ve işlem logları.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -677,7 +779,7 @@ export default function MalzemeTalepPool({
           {([
             { key: 'all', label: 'Tümü', count: dashboardStats.total },
             { key: 'pending_supervisor', label: '1. Aşama Amir', count: dashboardStats.pending_supervisor },
-            { key: 'pending_mali_isler', label: '2. Aşama Mali İşler', count: dashboardStats.pending_mali_isler },
+            { key: 'pending_mali_isler', label: '2. Aşama Satın Alma Birimi', count: dashboardStats.pending_mali_isler },
             { key: 'partially_delivered', label: 'Kısmi Teslim', count: dashboardStats.partially_delivered },
             { key: 'approved', label: 'Onaylandı', count: dashboardStats.approved },
             { key: 'rejected', label: 'Reddedildi', count: dashboardStats.rejected }
@@ -718,6 +820,44 @@ export default function MalzemeTalepPool({
         </div>
       </div>
 
+      {/* 2. aşama iş takibi: hangi iş kimde */}
+      <div
+        role="group"
+        aria-label="İş takibi filtresi"
+        className="flex flex-wrap items-center gap-2 rounded-2xl border border-base-300 bg-base-100 p-3 shadow-sm"
+      >
+        <span className="me-1 text-[13px] font-semibold text-base-content/70">2. Aşama iş takibi:</span>
+        {[
+          { key: 'all', label: 'Hepsi' },
+          ...(canClaim ? [{ key: 'mine', label: `Benim İşlerim (${workStats.mine})` }] : []),
+          ...workStats.people.map(([id, p]) => ({ key: `user:${id}`, label: `${p.name} (${p.count})` })),
+          { key: 'free', label: `Boşta (${workStats.free})` },
+          { key: 'released', label: `Bırakılan (${workStats.released})` },
+        ].map((f) => {
+          const active = workFilter === f.key;
+          return (
+            <button
+              key={f.key}
+              type="button"
+              aria-pressed={active}
+              onClick={() => {
+                setWorkFilter(f.key);
+                setCurrentPage(1);
+              }}
+              className={`inline-flex h-9 items-center rounded-lg border px-3.5 text-[13px] font-semibold transition-colors ${
+                active
+                  ? 'border-primary bg-primary text-primary-content shadow-sm'
+                  : f.key === 'released' && workStats.released > 0
+                    ? 'yiu-released text-status-danger-fg'
+                    : 'border-transparent bg-base-200 text-base-content/80 hover:bg-base-300/70'
+              }`}
+            >
+              {f.label}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Gruplar listesi (tam genişlik) */}
       <div>
         <section className="rounded-2xl border border-base-300 bg-base-100 p-5 shadow-sm">
@@ -738,7 +878,7 @@ export default function MalzemeTalepPool({
             </div>
           ) : sortedBatches.length === 0 ? (
             <p className="rounded-xl border border-dashed border-base-300 py-10 text-center text-sm text-base-content/60">
-              {searchTerm || statusFilter !== 'all'
+              {hasActiveFilter
                 ? 'Aramanıza veya filtrenize uygun malzeme talebi bulunamadı.'
                 : 'Henüz oluşturulmuş bir malzeme talebi bulunmuyor.'}
             </p>
@@ -751,11 +891,18 @@ export default function MalzemeTalepPool({
                   const code = batch.batchId.startsWith('SINGLE-') ? 'Tekli Talep' : `#${batch.batchId}`;
                   const shortLoc = (batch.location || '').replace(/\s*Yerleşkesi$/i, '');
                   const hasSpec = batch.items.some((i) => i.specificationFileUrl?.trim() || i.specification?.trim());
+                  const stage2 = isStage2(batch);
+                  const claim = stage2 ? claimsMap[batch.batchId] : undefined;
+                  const released = claim?.status === 'released';
                   return (
                     <li
                       key={batch.batchId}
                       className={`flex flex-col gap-2 rounded-xl border px-4 py-3 transition-colors sm:flex-row sm:items-center sm:justify-between ${
-                        selected ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'border-base-300 bg-base-200/50 hover:bg-base-200'
+                        selected
+                          ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                          : released
+                            ? 'yiu-released'
+                            : 'border-base-300 bg-base-200/50 hover:bg-base-200'
                       }`}
                     >
                       <div className="min-w-0">
@@ -767,13 +914,24 @@ export default function MalzemeTalepPool({
                           {batch.items.length} Kalem
                           {batch.createdAt ? ` · ${new Date(batch.createdAt).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' })}` : ''}
                           {hasSpec ? ' · Şartname' : ''}
-                          {inspection?.status === 'inspecting' && (
+                          {claim?.status === 'claimed' && (
+                            <span className="font-semibold text-primary">
+                              {' '}· Görevli: {claim.user === currentUser?._id ? 'Siz' : claim.userName}
+                            </span>
+                          )}
+                          {claim?.status === 'released' && (
+                            <span className="font-semibold text-status-danger-fg">
+                              {' '}· {claim.releasedByName || claim.userName} bıraktı
+                            </span>
+                          )}
+                          {!stage2 && inspection?.status === 'inspecting' && (
                             <span className="font-semibold text-primary"> · İnceleyen: {inspection.inspectorName}</span>
                           )}
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         <PoolStatusBadge status={batch.status} />
+                        {renderClaimButton(batch, 'h-8')}
                         <button
                           type="button"
                           onClick={() => handleOpenInspectModal(batch)}
@@ -871,12 +1029,24 @@ export default function MalzemeTalepPool({
               const specText = batch.items.find((i) => i.specification?.trim())?.specification;
               const reason = batch.items.find((i) => i.description)?.description;
               const recentLogs = (logsMap[batch.batchId]?.logs || []).slice(0, 4);
+              const claim = claimsMap[batch.batchId];
+              // 2. aşama yalnızca işi alan görevliye ve admine açık
+              const canActStage2 =
+                isAdmin || (isMaliIsler && claim?.status === 'claimed' && claim.user === currentUser?._id);
+              const claimHint =
+                isMaliIsler && isStage2(batch) && !canActStage2
+                  ? claim?.status === 'claimed'
+                    ? `Bu iş ${claim.userName} üzerinde; 2. Aşama onayını yalnızca görevli veya admin verebilir.`
+                    : 'Onay verebilmek için önce "İşi Al" düğmesiyle işi üzerinize alın.'
+                  : null;
               const canBulkStage1 = batch.items.some((i) => (isAdmin || isSupervisor) && i.status === 'pending_supervisor');
               const canBulkStage2 = batch.items.some(
-                (i) => (isAdmin || isMaliIsler) && (i.status === 'pending_mali_isler' || i.status === 'partially_delivered')
+                (i) => canActStage2 && (i.status === 'pending_mali_isler' || i.status === 'partially_delivered')
               );
               const canBulkReject = batch.items.some(
-                (i) => i.status === 'pending_supervisor' || i.status === 'pending_mali_isler' || i.status === 'partially_delivered'
+                (i) =>
+                  i.status === 'pending_supervisor' ||
+                  (canActStage2 && (i.status === 'pending_mali_isler' || i.status === 'partially_delivered'))
               );
               const bulkCount = batch.items.filter((i) =>
                 canBulkStage1 ? i.status === 'pending_supervisor' : i.status === 'pending_mali_isler' || i.status === 'partially_delivered'
@@ -910,6 +1080,18 @@ export default function MalzemeTalepPool({
                     </div>
                   </div>
 
+                  {feedback && (
+                    <Alert variant={feedback.type} onClose={() => setFeedback(null)}>
+                      {feedback.text}
+                    </Alert>
+                  )}
+
+                  {claimHint && (
+                    <p className="rounded-xl border border-status-warning-border bg-status-warning-bg px-3.5 py-2.5 text-xs font-semibold text-status-warning-fg">
+                      {claimHint}
+                    </p>
+                  )}
+
                   <ul className="grid gap-2.5 md:grid-cols-2">
                     {batch.items.map((item, idx) => {
                       const currentGiven = itemGivenQuantities[item._id] !== undefined ? itemGivenQuantities[item._id] : item.givenQuantity || 0;
@@ -917,7 +1099,7 @@ export default function MalzemeTalepPool({
                       const canSupervisorApprove = (isAdmin || isSupervisor) && item.status === 'pending_supervisor';
                       const isSameUserAsSupervisor = item.supervisorReviewer?._id === currentUser?._id;
                       const canMaliIslerApprove =
-                        (isAdmin || isMaliIsler) &&
+                        canActStage2 &&
                         (item.status === 'pending_mali_isler' || item.status === 'partially_delivered' || (item.status === 'approved' && currentRemaining > 0)) &&
                         (!isSameUserAsSupervisor || isAdmin);
                       const isOwner = currentUser?._id && item.requester?._id && String(item.requester._id) === String(currentUser._id);
@@ -1046,16 +1228,27 @@ export default function MalzemeTalepPool({
                     >
                       <PrinterIcon className="size-4" aria-hidden /> Formu Yazdır
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleReleaseInspect(batch);
-                        setIsBatchDetailModalOpen(false);
-                      }}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-base-300 bg-base-100 px-3 text-[12.5px] font-semibold text-base-content hover:bg-base-200"
-                    >
-                      <ArrowUturnLeftIcon className="size-4" aria-hidden /> İncelemeyi Bırak
-                    </button>
+                    {isStage2(batch) ? (
+                      <>
+                        {renderClaimButton(batch, 'h-9')}
+                        {claimsMap[batch.batchId]?.status === 'claimed' && (
+                          <span className="self-center text-xs font-semibold text-base-content/70">
+                            Görevli: {claimsMap[batch.batchId].userName}
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleReleaseInspect(batch);
+                          setIsBatchDetailModalOpen(false);
+                        }}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-base-300 bg-base-100 px-3 text-[12.5px] font-semibold text-base-content hover:bg-base-200"
+                      >
+                        <ArrowUturnLeftIcon className="size-4" aria-hidden /> İncelemeyi Bırak
+                      </button>
+                    )}
                   </div>
 
                   <div className="rounded-xl border border-base-300 bg-base-200/50 p-3.5">
@@ -1103,7 +1296,7 @@ export default function MalzemeTalepPool({
                         </button>
                       )}
                     </div>
-                  ) : (
+                  ) : claimHint ? null : (
                     <p className="border-t border-base-300 pt-4 text-xs text-base-content/60">
                       Bu grupta yetkinize düşen bekleyen bir işlem bulunmuyor.
                     </p>
@@ -1199,7 +1392,12 @@ export default function MalzemeTalepPool({
 
                         let badgeClass = 'bg-primary/10 text-primary';
                         let actionLabel = 'İnceleme / İşlem Yap';
-                        if (log.action === 'DOWNLOAD') {
+                        if (log.action === 'CLAIM') {
+                          actionLabel = 'İş Alındı';
+                        } else if (log.action === 'RELEASE_CLAIM') {
+                          badgeClass = 'bg-status-warning-bg text-status-warning-fg';
+                          actionLabel = 'İş Bırakıldı';
+                        } else if (log.action === 'DOWNLOAD') {
                           badgeClass = 'bg-secondary/10 text-secondary';
                           actionLabel = 'İndirme / Çıktı';
                         } else if (log.action === 'RELEASE_INSPECT') {
@@ -1813,7 +2011,7 @@ export default function MalzemeTalepPool({
                         </div>
 
                         <div className="p-4 bg-gray-50 border border-gray-300 rounded-2xl space-y-1.5">
-                          <div className="font-black text-gray-900 uppercase tracking-wider text-[11px]">SATIN ALMA / MALİ İŞLER DAİRESİ</div>
+                          <div className="font-black text-gray-900 uppercase tracking-wider text-[11px]">SATIN ALMA BİRİMİ</div>
                           <div className="text-sm font-extrabold text-blue-900">{maliIslerName}</div>
                         </div>
                       </div>

@@ -34,7 +34,7 @@ const ITEM_BADGE: Record<Status, { status: StatusKey; label: string }> = {
 
 const BATCH_BADGE: Record<Status, { status: StatusKey; label: string }> = {
   pending_supervisor: { status: 'beklemede', label: '1. Aşama Bekliyor' },
-  pending_mali_isler: { status: 'asama2', label: '2. Aşama · Mali İşler' },
+  pending_mali_isler: { status: 'asama2', label: '2. Aşama · Satın Alma Birimi' },
   partially_delivered: { status: 'islemde', label: 'Kısmi Teslim · 2. Aşama' },
   approved: { status: 'tamamlandi', label: 'Onaylandı' },
   rejected: { status: 'iptal', label: 'Reddedildi' },
@@ -44,7 +44,7 @@ type FilterKey = 'all' | Status;
 const FILTERS: { key: FilterKey; label: string }[] = [
   { key: 'all', label: 'Tümü' },
   { key: 'pending_supervisor', label: '1. Aşama Amir' },
-  { key: 'pending_mali_isler', label: '2. Aşama Mali İşler' },
+  { key: 'pending_mali_isler', label: '2. Aşama Satın Alma Birimi' },
   { key: 'partially_delivered', label: 'Kısmi Teslim' },
   { key: 'approved', label: 'Onaylandı' },
   { key: 'rejected', label: 'Reddedildi' },
@@ -92,7 +92,7 @@ function StageTracker({ batch }: { batch: IBatchGroup }) {
 
   if (s === 'pending_supervisor') {
     stage1 = <Stage tone="warning">1. Aşama: Amir Onayı Bekleniyor</Stage>;
-    stage2 = <Stage tone="muted">2. Aşama: Mali İşler / Satın Alma</Stage>;
+    stage2 = <Stage tone="muted">2. Aşama: Satın Alma Birimi</Stage>;
   } else if (s === 'rejected') {
     const atMali = batch.items.some((i) => i.maliIslerReviewedAt);
     stage1 = atMali ? (
@@ -101,16 +101,16 @@ function StageTracker({ batch }: { batch: IBatchGroup }) {
       <Stage tone="danger">1. Aşama: Amir Reddetti{supAt ? ` (${shortDate(supAt)})` : ''}</Stage>
     );
     stage2 = atMali ? (
-      <Stage tone="danger">2. Aşama: Mali İşler Reddetti{maliAt ? ` (${shortDate(maliAt)})` : ''}</Stage>
+      <Stage tone="danger">2. Aşama: Satın Alma Birimi Reddetti{maliAt ? ` (${shortDate(maliAt)})` : ''}</Stage>
     ) : (
-      <Stage tone="muted">2. Aşama: Mali İşler / Satın Alma</Stage>
+      <Stage tone="muted">2. Aşama: Satın Alma Birimi</Stage>
     );
   } else if (s === 'approved') {
     stage1 = <Stage tone="success">1. Aşama: Amir Onayladı{supAt ? ` (${shortDate(supAt)})` : ''}</Stage>;
-    stage2 = <Stage tone="success">2. Aşama: Mali İşler Tamamladı{maliAt ? ` (${shortDate(maliAt)})` : ''}</Stage>;
+    stage2 = <Stage tone="success">2. Aşama: Satın Alma Birimi Tamamladı{maliAt ? ` (${shortDate(maliAt)})` : ''}</Stage>;
   } else {
     stage1 = <Stage tone="success">1. Aşama: Amir Onayladı{supAt ? ` (${shortDate(supAt)})` : ''}</Stage>;
-    stage2 = <Stage tone="info">2. Aşama: Mali İşler / Satın Alma İşlemde</Stage>;
+    stage2 = <Stage tone="info">2. Aşama: Satın Alma Birimi İşlemde</Stage>;
   }
 
   const note = batch.items.find((i) => i.status === 'rejected' && (i.maliIslerNote || i.supervisorNote));
@@ -269,7 +269,7 @@ function BatchPrintDialog({ batch, onClose }: { batch: IBatchGroup; onClose: () 
                 <div className="text-sm font-extrabold text-blue-900">{supervisor?.name || pending}</div>
               </div>
               <div className="space-y-1 rounded-xl border border-gray-300 bg-gray-50 p-3">
-                <div className="text-[11px] font-black uppercase tracking-wider">Satın Alma / Mali İşler</div>
+                <div className="text-[11px] font-black uppercase tracking-wider">Satın Alma Birimi</div>
                 <div className="text-sm font-extrabold text-blue-900">{maliIsler?.name || pending}</div>
               </div>
             </div>

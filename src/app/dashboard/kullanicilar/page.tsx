@@ -31,7 +31,7 @@ const ROLE_OPTIONS = [
     { value: 'supervisor', label: 'Süpervizör' },
     { value: 'techamir', label: 'Teknik Amir' },
     { value: 'akademik', label: 'Akademik' },
-    { value: 'mali_isler', label: 'Mali İşler' },
+    { value: 'mali_isler', label: 'Satın Alma Birimi' },
     { value: 'ogrenci_isleri', label: 'Öğrenci İşleri' },
     { value: 'it', label: 'Bilgi İşlem (IT)' },
     { value: 'itadmin', label: 'Bilgi İşlem Yöneticisi (IT Admin)' },

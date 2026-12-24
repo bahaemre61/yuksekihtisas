@@ -3,7 +3,7 @@ import connectToDatabase from '@/src/lib/db';
 import User from '@/src/lib/models/User';
 import { ldapAuthenticate, LdapUnavailableError, normalizeUsername } from '@/src/lib/ldap';
 import { createRateLimiter, getClientIp } from '@/src/lib/rateLimit';
-import { issueTokenPair, signAccessToken } from '@/src/lib/mobileAuth';
+import { issueTokenPair, signAccessToken, ACCESS_TTL_SECONDS } from '@/src/lib/mobileAuth';
 import { serialize } from 'cookie';
 
 // Başarısız denemeler: IP başına 30, IP+kullanıcı adı başına 8 (10 dakikada)
@@ -99,7 +99,7 @@ export async function POST(request: NextRequest) {
           httpOnly: true,
           secure: process.env.NODE_ENV === 'production',
           sameSite: 'strict',
-          maxAge: 60 * 60,
+          maxAge: ACCESS_TTL_SECONDS,
           path: '/',
         })
       );

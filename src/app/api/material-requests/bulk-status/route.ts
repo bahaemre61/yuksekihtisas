@@ -5,6 +5,7 @@ import { getAuthenticatedUser } from '@/src/lib/auth';
 import MaterialRequest from '@/src/lib/models/MaterialRequest';
 import User, { UserRole } from '@/src/lib/models/User';
 import MaterialRequestLog from '@/src/lib/models/MaterialRequestLog';
+import { holdsClaim, CLAIM_REQUIRED_MSG } from '@/src/lib/materialClaim';
 
 export async function POST(req: NextRequest) {
   try {
@@ -44,6 +45,9 @@ export async function POST(req: NextRequest) {
     }
 
     let updatedCount = 0;
+    // 2. aşamayı yalnızca işi alan görevli veya admin işleyebilir
+    const canStage2 = isAdmin || (isMaliIsler && (await holdsClaim(batchId, user.id)));
+    let blockedByClaim = false;
 
     for (const item of batchItems) {
       // 1. AŞAMA: SUPERVISOR ONAYI
@@ -66,6 +70,10 @@ export async function POST(req: NextRequest) {
       // 2. AŞAMA: MALİ İŞLER ONAYI
       else if (item.status === 'pending_mali_isler' || item.status === 'partially_delivered' || (item.status === 'approved' && (item.remainingQuantity || 0) > 0)) {
         if (!isMaliIsler && !isAdmin) continue;
+        if (!canStage2) {
+          blockedByClaim = true;
+          continue;
+        }
         if (item.supervisorReviewer && String(item.supervisorReviewer) === String(user.id) && !isAdmin) continue;
 
         // Toplu işlemde girilen givenQuantity değerlerini al
@@ -98,6 +106,10 @@ export async function POST(req: NextRequest) {
         await item.save();
         updatedCount++;
       }
+    }
+
+    if (updatedCount === 0 && blockedByClaim) {
+      return NextResponse.json({ msg: CLAIM_REQUIRED_MSG }, { status: 403 });
     }
 
     if (updatedCount > 0) {

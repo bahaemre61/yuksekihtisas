@@ -7,7 +7,7 @@ export interface IMaterialRequestLog extends Document {
   userName: string;
   userEmail: string;
   userRole: string;
-  action: 'INSPECT' | 'DOWNLOAD' | 'REVIEW_APPROVE' | 'REVIEW_REJECT' | 'RELEASE_INSPECT';
+  action: 'INSPECT' | 'DOWNLOAD' | 'REVIEW_APPROVE' | 'REVIEW_REJECT' | 'RELEASE_INSPECT' | 'CLAIM' | 'RELEASE_CLAIM';
   actionDetails?: string;
   createdAt: Date;
 }
@@ -22,7 +22,7 @@ const MaterialRequestLogSchema = new Schema<IMaterialRequestLog>(
     userRole: { type: String, required: true },
     action: {
       type: String,
-      enum: ['INSPECT', 'DOWNLOAD', 'REVIEW_APPROVE', 'REVIEW_REJECT', 'RELEASE_INSPECT'],
+      enum: ['INSPECT', 'DOWNLOAD', 'REVIEW_APPROVE', 'REVIEW_REJECT', 'RELEASE_INSPECT', 'CLAIM', 'RELEASE_CLAIM'],
       required: true,
     },
     actionDetails: { type: String, default: '' },

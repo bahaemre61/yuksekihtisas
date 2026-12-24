@@ -219,6 +219,16 @@
 .yiu-expand { animation: yiu-expand .7s cubic-bezier(.7,0,.2,1) both; }
 .yiu-fade-up { animation: yiu-fade-up .6s ease-out both; }
 
+/* Bırakılan iş: göz yormayan, yavaş kırmızı yanıp sönme */
+@keyframes yiu-released {
+  0%, 100% { background-color: color-mix(in oklab, #f43f5e 3%, var(--color-base-100)); border-color: color-mix(in oklab, #f43f5e 20%, var(--color-base-300)); }
+  50% { background-color: color-mix(in oklab, #f43f5e 13%, var(--color-base-100)); border-color: color-mix(in oklab, #f43f5e 50%, var(--color-base-300)); }
+}
+.yiu-released { animation: yiu-released 4.5s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .yiu-released { animation: none; background-color: color-mix(in oklab, #f43f5e 9%, var(--color-base-100)); border-color: color-mix(in oklab, #f43f5e 40%, var(--color-base-300)); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .yiu-float, .yiu-sway, .yiu-bob, .yiu-steam, .yiu-confetti, .yiu-wave-hand, .yiu-expand, .yiu-fade-up { animation: none; }
 }

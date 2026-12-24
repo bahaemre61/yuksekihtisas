@@ -5,6 +5,7 @@ import { getAuthenticatedUser } from '@/src/lib/auth';
 import MaterialRequest from '@/src/lib/models/MaterialRequest';
 import User, { UserRole } from '@/src/lib/models/User';
 import MaterialRequestLog from '@/src/lib/models/MaterialRequestLog';
+import { holdsClaim, CLAIM_REQUIRED_MSG } from '@/src/lib/materialClaim';
 import { notifyUsersMobile, notifyRolesMobile } from '@/src/lib/expoPush';
 
 export async function PUT(
@@ -79,11 +80,17 @@ export async function PUT(
       (requestItem.status === 'approved' && (requestItem.remainingQuantity || 0) > 0)
     ) {
       if (!isMaliIsler && !isAdmin) {
-        return NextResponse.json({ msg: 'Bu talebin 2. Aşamasını sadece Mali İşler yetkisine sahip kullanıcılar onaylayabilir.' }, { status: 403 });
+        return NextResponse.json({ msg: 'Bu talebin 2. Aşamasını sadece Satın Alma Birimi yetkisine sahip kullanıcılar onaylayabilir.' }, { status: 403 });
       }
 
       if (requestItem.supervisorReviewer && String(requestItem.supervisorReviewer) === String(user.id) && !isAdmin) {
-        return NextResponse.json({ msg: '1. Aşamayı (Genel Sekreterlik) onaylayan kullanıcı 2. aşamayı da onaylayamaz. 2. Aşamayı Mali İşler yetkilisi onaylamalıdır.' }, { status: 403 });
+        return NextResponse.json({ msg: '1. Aşamayı (Genel Sekreterlik) onaylayan kullanıcı 2. aşamayı da onaylayamaz. 2. Aşamayı Satın Alma Birimi yetkilisi onaylamalıdır.' }, { status: 403 });
+      }
+
+      // İşi alan görevli (veya admin) dışında kimse 2. aşamayı işleyemez
+      const claimKey = requestItem.batchId || `SINGLE-${requestItem._id}`;
+      if (!isAdmin && !(await holdsClaim(claimKey, user.id))) {
+        return NextResponse.json({ msg: CLAIM_REQUIRED_MSG }, { status: 403 });
       }
 
       // Satın Alma Depodan Verilen & Kalan Hesaplaması
@@ -138,7 +145,7 @@ export async function PUT(
     // Mobil bildirim (hata işlemi bozmaz)
     const batch = requestItem.batchId || String(requestItem._id);
     const statusText: Record<string, string> = {
-      pending_mali_isler: 'Genel Sekreterlik tarafından onaylandı, Mali İşler onayına gönderildi',
+      pending_mali_isler: 'Genel Sekreterlik tarafından onaylandı, Satın Alma Birimi onayına gönderildi',
       approved: 'onaylandı',
       partially_delivered: 'kısmen karşılandı',
       rejected: 'reddedildi',
@@ -153,7 +160,7 @@ export async function PUT(
     if (requestItem.status === 'pending_mali_isler') {
       void notifyRolesMobile([UserRole.MALI_ISLER], 'approvals', {
         title: 'Onay bekleyen malzeme talebi',
-        body: `${batch} iş kodlu talep Mali İşler onayınızı bekliyor.`,
+        body: `${batch} iş kodlu talep Satın Alma Birimi onayınızı bekliyor.`,
         data: { screen: 'portalApproval', id: batch },
       }, String(user.id));
     }
