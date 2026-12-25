@@ -1140,7 +1140,7 @@ paths:
     put:
       tags: [Malzeme Talepleri]
       summary: Malzeme talebini düzenle
-      description: "Talep sahibi, `admin` veya `mali_isler`."
+      description: "Talep sahibi yalnızca 1. aşama bekleyen (`pending_supervisor`) talebini düzenleyebilir; `admin` ve `mali_isler` onaylanmamış (`approved` dışı) talepleri düzenleyebilir."
       parameters:
         - $ref: '#/components/parameters/Id'
       requestBody:
@@ -1168,11 +1168,12 @@ paths:
     delete:
       tags: [Malzeme Talepleri]
       summary: Malzeme talebini sil
-      description: Talep sahibi veya `admin`.
+      description: "Talep sahibi yalnızca 1. aşama bekleyen (`pending_supervisor`) talebini silebilir; `admin` onaylanmamış (`approved` dışı) talepleri silebilir."
       parameters:
         - $ref: '#/components/parameters/Id'
       responses:
         '200': { $ref: '#/components/responses/Message' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /api/material-requests/{id}/status:

@@ -19,6 +19,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { StatusBadge, type StatusKey } from '@/src/components/ui';
 import { printElement } from '@/src/lib/printElement';
+import MalzemeDuzenleDialog from './MalzemeDuzenleDialog';
 import type { IUser } from './MalzemeTalepForm';
 import type { IMaterialRequestData, IBatchGroup } from './MalzemeTalepPool';
 
@@ -131,7 +132,7 @@ function StageTracker({ batch }: { batch: IBatchGroup }) {
   );
 }
 
-function ItemRow({ item }: { item: IMaterialRequestData }) {
+function ItemRow({ item, onEdit }: { item: IMaterialRequestData; onEdit?: () => void }) {
   const given = item.givenQuantity || 0;
   const remaining = item.remainingQuantity ?? Math.max(0, item.quantity - given);
   const badge = ITEM_BADGE[item.status];
@@ -151,10 +152,19 @@ function ItemRow({ item }: { item: IMaterialRequestData }) {
         <p className="mt-0.5 text-xs font-semibold text-primary">{parts.join(' · ')}</p>
         {note && <p className="mt-0.5 text-xs font-semibold text-status-danger-fg">Red gerekçesi: {note}</p>}
       </div>
-      <div className="shrink-0">
+      <div className="flex shrink-0 items-center gap-2">
         <StatusBadge size="sm" status={badge.status}>
           {badge.label}
         </StatusBadge>
+        {onEdit && (
+          <button
+            type="button"
+            onClick={onEdit}
+            className="inline-flex h-8 items-center rounded-lg border border-base-300 bg-base-100 px-3 text-[12.5px] font-semibold text-base-content transition-colors hover:bg-base-200"
+          >
+            Düzenle
+          </button>
+        )}
       </div>
     </li>
   );
@@ -285,12 +295,15 @@ function BatchCard({
   open,
   onToggle,
   onPrint,
+  onEdit,
   showRequester,
 }: {
   batch: IBatchGroup;
   open: boolean;
   onToggle: () => void;
   onPrint: () => void;
+  /** Yalnızca kendi taleplerinde verilir */
+  onEdit?: (item: IMaterialRequestData) => void;
   showRequester: boolean;
 }) {
   const badge = BATCH_BADGE[batch.status];
@@ -358,7 +371,11 @@ function BatchCard({
           <StageTracker batch={batch} />
           <ul className="space-y-2.5">
             {batch.items.map((item) => (
-              <ItemRow key={item._id} item={item} />
+              <ItemRow
+                key={item._id}
+                item={item}
+                onEdit={onEdit && item.status === 'pending_supervisor' ? () => onEdit(item) : undefined}
+              />
             ))}
           </ul>
           {specFile?.specificationFileUrl && (
@@ -391,19 +408,21 @@ export default function MalzemeTaleplerimView({
   const [filter, setFilter] = useState<FilterKey>('all');
   const [openIds, setOpenIds] = useState<Set<string> | null>(null);
   const [printBatch, setPrintBatch] = useState<IBatchGroup | null>(null);
+  const [editItem, setEditItem] = useState<IMaterialRequestData | null>(null);
+
+  const load = async () => {
+    try {
+      const res = await axios.get('/api/material-requests');
+      setRequests(Array.isArray(res.data) ? res.data : []);
+    } catch (err) {
+      console.error('Malzeme talepleri yüklenemedi:', err);
+      setError('Malzeme talepleri yüklenirken bir hata oluştu.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const load = async () => {
-      try {
-        const res = await axios.get('/api/material-requests');
-        setRequests(Array.isArray(res.data) ? res.data : []);
-      } catch (err) {
-        console.error('Malzeme talepleri yüklenemedi:', err);
-        setError('Malzeme talepleri yüklenirken bir hata oluştu.');
-      } finally {
-        setLoading(false);
-      }
-    };
     load();
   }, []);
 
@@ -509,20 +528,34 @@ export default function MalzemeTaleplerimView({
         </p>
       ) : (
         <div className="space-y-4">
-          {visible.map((b) => (
+          {visible.map((b) => {
+            const own = Boolean(currentUser?._id && b.requester?._id && String(b.requester._id) === String(currentUser._id));
+            return (
             <BatchCard
               key={b.batchId}
               batch={b}
               open={isOpen(b.batchId)}
               onToggle={() => toggle(b.batchId)}
               onPrint={() => setPrintBatch(b)}
-              showRequester={Boolean(currentUser?._id && b.requester?._id && String(b.requester._id) !== String(currentUser._id))}
+              onEdit={own ? setEditItem : undefined}
+              showRequester={!own}
             />
-          ))}
+            );
+          })}
         </div>
       )}
 
       {printBatch && <BatchPrintDialog batch={printBatch} onClose={() => setPrintBatch(null)} />}
+      {editItem && (
+        <MalzemeDuzenleDialog
+          item={editItem}
+          onClose={() => setEditItem(null)}
+          onSaved={() => {
+            setEditItem(null);
+            load();
+          }}
+        />
+      )}
     </div>
   );
 }

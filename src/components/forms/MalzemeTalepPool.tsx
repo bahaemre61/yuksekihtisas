@@ -1103,7 +1103,9 @@ export default function MalzemeTalepPool({
                         (item.status === 'pending_mali_isler' || item.status === 'partially_delivered' || (item.status === 'approved' && currentRemaining > 0)) &&
                         (!isSameUserAsSupervisor || isAdmin);
                       const isOwner = currentUser?._id && item.requester?._id && String(item.requester._id) === String(currentUser._id);
-                      const canEdit = (isOwner || isAdmin || isMaliIsler) && item.status !== 'approved';
+                      const canEdit =
+                        (isOwner && item.status === 'pending_supervisor') ||
+                        ((isAdmin || isMaliIsler) && item.status !== 'approved');
                       const inputId = `given-${item._id}`;
                       const actionBtn = 'inline-flex h-8 items-center rounded-lg px-3 text-[12.5px] font-semibold transition-colors';
 

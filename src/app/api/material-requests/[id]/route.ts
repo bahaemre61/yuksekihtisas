@@ -39,14 +39,26 @@ export async function PUT(
       return NextResponse.json({ msg: 'Sadece kendi oluşturduğunuz malzeme talebini düzenleyebilirsiniz.' }, { status: 403 });
     }
 
+    // Talep sahibi yalnızca 1. aşama onayı verilmeden önce düzenleyebilir
+    if (!isAdmin && !isMaliIsler && item.status !== 'pending_supervisor') {
+      return NextResponse.json({ msg: '1. aşama işlemi yapılmış talep artık düzenlenemez.' }, { status: 400 });
+    }
     if (item.status === 'approved') {
       return NextResponse.json({ msg: 'Tamamen onaylanmış malzeme talebi düzenlenemez.' }, { status: 400 });
+    }
+
+    const blank = [materialName, materialType, unit].some((v) => v !== undefined && !String(v).trim());
+    if (blank || (quantity !== undefined && !(Number(quantity) > 0))) {
+      return NextResponse.json({ msg: 'Malzeme adı, cinsi, birimi boş olamaz ve miktar 0\'dan büyük olmalıdır.' }, { status: 400 });
     }
 
     // Güncelleme işlemleri
     if (materialName !== undefined) item.materialName = String(materialName).trim();
     if (materialType !== undefined) item.materialType = String(materialType).trim();
-    if (quantity !== undefined) item.quantity = Number(quantity);
+    if (quantity !== undefined) {
+      item.quantity = Number(quantity);
+      item.remainingQuantity = Math.max(0, item.quantity - (item.givenQuantity || 0));
+    }
     if (unit !== undefined) item.unit = String(unit).trim();
     if (description !== undefined) item.description = String(description).trim();
     if (specification !== undefined) item.specification = String(specification).trim();
@@ -58,8 +70,11 @@ export async function PUT(
       await MaterialRequestLog.create({
         batchId: item.batchId || `SINGLE-${item._id}`,
         user: user.id && mongoose.Types.ObjectId.isValid(user.id) ? user.id : undefined,
+        userName: user.name || 'Kullanıcı',
+        userEmail: (user as any).email || 'kullanici@yuksekihtisas.edu.tr',
+        userRole: user.role || 'user',
         action: 'INSPECT',
-        actionDetails: `Talep sahibi (${user.name || 'Personel'}) tarafından malzeme bilgileri güncellendi (${item.materialName})`
+        actionDetails: `${isRequester ? 'Talep sahibi' : 'Yetkili'} (${user.name || 'Personel'}) tarafından malzeme bilgileri güncellendi (${item.materialName})`
       });
     } catch (lErr) {
       console.warn('Edit log record error:', lErr);
@@ -101,6 +116,10 @@ export async function DELETE(
       return NextResponse.json({ msg: 'Sadece kendi oluşturduğunuz malzeme talebini silebilirsiniz.' }, { status: 403 });
     }
 
+    // Talep sahibi yalnızca 1. aşama onayı verilmeden önce silebilir
+    if (!isAdmin && item.status !== 'pending_supervisor') {
+      return NextResponse.json({ msg: '1. aşama işlemi yapılmış talep artık silinemez.' }, { status: 400 });
+    }
     if (item.status === 'approved') {
       return NextResponse.json({ msg: 'Tamamen onaylanmış malzeme talebi silinemez.' }, { status: 400 });
     }
